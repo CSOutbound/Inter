@@ -1,6 +1,6 @@
 window.CONFIG = {
   // Tempel URL Web App dari Apps Script (berakhiran /exec)
-  API_URL: "https://script.google.com/macros/s/AKfycbxEd08KrvgST5dZo_VsjHE64htn2KTrW8lv_z1Q54_lm-PkWNRLaV8nbzLd_QH4vlCApg/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbzoiolItNFr7EGFNysV8xCwbqo7ZABvNSON6gpW-7xvvKszdO9K0AsoL-nN6J409zcQoQ/exec",
   // Link brief & naskah audisi (Google Drive / Docs). Boleh dikosongkan.
   BRIEF_URL: "",
   // WAJIB: link NDA (set akses "Siapa saja yang memiliki link: Viewer")

@@ -1,4 +1,4 @@
-const LANGS = [["en-GB","English (UK)"],["fr","Français"],["es-ES","Español (España)"],["pt-PT","Português (Portugal)"],["en-US","English (US)"],["fil","Filipino"],["ms","Bahasa Melayu"],["es-MX","Español (Latinoamérica)"],["pt-BR","Português (Brasil)"],["ar","العربية"],["id","Bahasa Indonesia"]];
+const LANGS = [["id","Bahasa Indonesia"],["ms","Bahasa Melayu"],["en-GB","English (UK)"],["en-US","English (US)"],["fil","Filipino"],["pt-PT","Português (Portugal)"],["pt-BR","Português (Brasil)"],["es-ES","Español (España)"],["es-MX","Español (Latinoamérica)"],["ar","العربية"],["fr","Français"]];
 const READY = ["en-GB","en-US","ms","id","fr","es-ES","es-MX","pt-BR","pt-PT","fil","ar"];
 const asked = new URLSearchParams(location.search).get("lang");
 const LANG = READY.includes(asked) ? asked : null;

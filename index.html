@@ -915,9 +915,9 @@ EXTRA["es-MX"] = EXTRA["es-ES"];
 const T = EXTRA[LANG] || EXTRA.en;
 // [pilih fail, pilih folder, petunjuk]
 const FILES = {
-en:["Choose files","Or choose a folder","Please write your full name and the category you chose in the file name. A single file goes to the selected category. Then tap Send."],
-ms:["Pilih fail","Atau pilih folder","Sila tulis nama penuh dan kategori yang anda pilih dalam nama fail. Satu fail masuk ke kategori yang dipilih. Kemudian tekan Hantar."],
-id:["Pilih file","Atau pilih folder","Mohon tulis nama lengkap dan kategori yang kamu pilih dalam nama file. Satu file masuk ke kategori yang dipilih. Lalu tekan Kirim."]};
+en:["Choose files","Or choose a folder","Please write your full name and the category you chose in the file name."],
+ms:["Pilih fail","Atau pilih folder","Sila tulis nama penuh dan kategori yang anda pilih dalam nama fail."],
+id:["Pilih file","Atau pilih folder","Mohon tulis nama lengkap dan kategori yang kamu pilih dalam nama file."]};
 const F = FILES[LANG] || FILES.en;
 document.querySelector("[for=instagram]").textContent = T[0];
 $("instagram").required = true; $("instagram").maxLength = 120;
@@ -1004,6 +1004,14 @@ function syncClipsFromUpload() {
 function addFiles(newFiles) {
   newFiles = [...newFiles];
   if (!newFiles.length) return;
+  const tooBig = newFiles.filter(f => f.size > 40 * 1024 * 1024);
+  if (tooBig.length) {
+    const names = tooBig.map(f => f.name).join(", ");
+    const msg40 = LANG === "id"
+      ? `File berikut lebih dari 40 MB dan mungkin gagal terkirim: ${names}. Sebaiknya kompres atau potong dulu.`
+      : `The following file(s) exceed 40 MB and may fail to send: ${names}. Please compress or trim them first.`;
+    alert(msg40);
+  }
   uploadFiles = [...uploadFiles, ...newFiles].slice(0, 4);
   renderFileList();
   syncClipsFromUpload();

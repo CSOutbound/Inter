@@ -664,8 +664,10 @@ function render(note) {
   $("rec").disabled = working;
   $("pause").hidden = !on;
   $("pause").textContent = rec?.state === "paused" ? S.resume : S.pause;
-  $("edit").hidden = !clip || busy;
+  const isUploadMode = form.querySelector("[name=mode]:checked")?.value === "upload";
+  $("edit").hidden = !clip || busy || isUploadMode;
   $("undo").disabled = busy || !history[scene].length;
+  $("undo").style.display = isUploadMode ? "none" : "";
   const player = $("player");
   if (clip && player.clip !== clip) { player.clip = clip; player.src = URL.createObjectURL(toWav(clip)); }
   if (!clip || on) player.pause();
@@ -925,6 +927,17 @@ form.querySelectorAll("[name=mode]").forEach(r => r.addEventListener("change", (
   $("upbox").hidden = !up;
   $("script").hidden = up;
   $("rec").style.display = $("pause").style.display = up ? "none" : "";
+  // sembunyikan waveform/editor dan undo saat mode upload
+  $("edit").style.display = up ? "none" : "";
+  $("undo").style.display = up ? "none" : "";
+  // sembunyikan teks petunjuk cut saat upload (sudah ada di dalam #edit, ikut tersembunyi)
+  const editor = form.querySelector(".editor");
+  const audioEl = form.querySelector("audio");
+  if (editor) editor.style.display = up ? "none" : "";
+  if (audioEl) audioEl.style.display = up ? "none" : "";
+  document.querySelectorAll(".scene p.small, .scene > p").forEach(el => {
+    if (el.textContent.includes("waveform") || el.textContent.includes("gelombang") || el.textContent.includes("Cut") || el.textContent.includes("Potong")) el.style.display = up ? "none" : "";
+  });
 }));
 
 $("unduh").addEventListener("click", () => {

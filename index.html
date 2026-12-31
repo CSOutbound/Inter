@@ -82,8 +82,19 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 
 .cara{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cara label.pilih{margin:0;font-weight:600}
-#upbox input[type=file]{border:2px dashed #2348b8;background:#eef2fd;padding:18px}
-
+#upbox input[type=file]{display:none}
+.dropzone{border:2px dashed #c5ccd8;border-radius:14px;padding:32px 20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;background:#fafbfc;margin:10px 0}
+.dropzone.over{border-color:#2348b8;background:#eef2fd}
+.dropzone .dz-icon{font-size:2rem;margin-bottom:8px}
+.dropzone .dz-text{font-size:.95rem;color:#5b6575}
+.dropzone .dz-text b{color:#2348b8;cursor:pointer;text-decoration:underline}
+.file-list{margin:10px 0;display:flex;flex-direction:column;gap:6px}
+.file-item{display:flex;align-items:center;gap:10px;background:#f3f4f6;border-radius:8px;padding:8px 12px;font-size:.9rem}
+.file-item .fi-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-item .fi-size{color:#5b6575;font-size:.8rem;white-space:nowrap}
+.file-item .fi-remove{background:none;border:none;color:#9aa3b0;cursor:pointer;font-size:1.1rem;padding:0;margin:0;line-height:1}
+.file-item .fi-remove:hover{color:#e53e3e}
+.file-count{font-size:.85rem;color:#5b6575;margin:4px 0 8px}
 </style>
 </head>
 <body>
@@ -917,8 +928,17 @@ $("usia").closest(".grid").insertAdjacentHTML("afterend", `<p><b>${T[1]}</b></p>
 $("tabs").insertAdjacentHTML("beforebegin", `<p><b>${T[5]}</b></p>
 <label class="pilih"><input type="radio" name="mode" value="record" required><span>${T[6]}</span></label>
 <label class="pilih"><input type="radio" name="mode" value="upload"><span>${T[7]}</span></label>`);
-$("script").insertAdjacentHTML("afterend", `<div id="upbox" hidden><button type="button" id="unduh">${T[8]}</button>
-<label for="berkas">📄 ${F[0]}</label><input type="file" id="berkas" multiple><label for="map">📁 ${F[1]}</label><input type="file" id="map" webkitdirectory multiple><p class="small">${F[2]}</p></div>`);
+$("script").insertAdjacentHTML("afterend", `<div id="upbox" hidden>
+<button type="button" id="unduh">${T[8]}</button>
+<input type="file" id="berkas" multiple>
+<input type="file" id="map" webkitdirectory multiple>
+<div class="dropzone" id="dropzone">
+  <div class="dz-icon">📁</div>
+  <div class="dz-text">Drag &amp; drop file audio di sini<br><b id="dz-browse">atau klik untuk pilih file</b> &nbsp;·&nbsp; <b id="dz-folder">pilih folder</b></div>
+</div>
+<div class="file-count" id="file-count"></div>
+<div class="file-list" id="file-list"></div>
+<p class="small">${F[2]}</p></div>`);
 
 const area = [$("tabs"), document.querySelector(".turn"), $("send"), $("semua")];
 area.forEach(el => el.style.display = "none");
@@ -948,31 +968,65 @@ const categoryOf = name => {
   const k = [/collection|kutipan|penagihan/i, /loan|pinjaman/i, /logisti|cargo|kargo/i, /retail|commerce|runcit/i].findIndex(re => re.test(name));
   return k >= 0 ? k : /^[1-4](?!\d)/.test(name) ? Number(name[0]) - 1 : -1;
 };
-["berkas", "map"].forEach(id => $(id).addEventListener("change", e => {
-  const files = [...e.target.files];
-  e.target.value = "";
-  if (working || !files.length) return;
-  for (const [n, file] of files.slice(0, 4).entries()) {
+// Upload file management
+let uploadFiles = []; // array of File objects
+
+function renderFileList() {
+  const list = $("file-list");
+  const count = $("file-count");
+  list.innerHTML = "";
+  if (!uploadFiles.length) { count.textContent = ""; return; }
+  count.textContent = `${uploadFiles.length} file dipilih`;
+  uploadFiles.forEach((file, i) => {
+    const size = file.size > 1024*1024 ? (file.size/1024/1024).toFixed(1)+" MB" : (file.size/1024).toFixed(0)+" KB";
+    const item = document.createElement("div");
+    item.className = "file-item";
+    item.innerHTML = `<span class="fi-name">📎 ${file.name}</span><span class="fi-size">${size}</span><button class="fi-remove" title="Hapus">✕</button>`;
+    item.querySelector(".fi-remove").onclick = () => {
+      uploadFiles.splice(i, 1);
+      renderFileList();
+      syncClipsFromUpload();
+    };
+    list.append(item);
+  });
+}
+
+function syncClipsFromUpload() {
+  // clear semua clip lama dari upload
+  for (let s = 0; s < 4; s++) { if (clips[s]?.asli) { delete clips[s]; } }
+  uploadFiles.slice(0, 4).forEach((file, n) => {
     const dummy = new Float32Array(0); dummy.asli = file;
-    setClip(files.length === 1 ? scene : n, dummy);
-  }
+    setClip(uploadFiles.length === 1 ? scene : n, dummy);
+  });
   render();
+}
+
+function addFiles(newFiles) {
+  newFiles = [...newFiles];
+  if (!newFiles.length) return;
+  uploadFiles = [...uploadFiles, ...newFiles].slice(0, 4);
+  renderFileList();
+  syncClipsFromUpload();
+}
+
+// klik browse file
+$("dz-browse").addEventListener("click", e => { e.stopPropagation(); $("berkas").click(); });
+$("dz-folder").addEventListener("click", e => { e.stopPropagation(); $("map").click(); });
+$("dropzone").addEventListener("click", () => $("berkas").click());
+
+["berkas", "map"].forEach(id => $(id).addEventListener("change", e => {
+  addFiles(e.target.files);
+  e.target.value = "";
 }));
 
-// drag & drop ke upbox
-$("upbox").addEventListener("dragover", e => { e.preventDefault(); $("upbox").style.borderColor = "#2348b8"; });
-$("upbox").addEventListener("dragleave", () => { $("upbox").style.borderColor = ""; });
-$("upbox").addEventListener("drop", e => {
-  e.preventDefault(); $("upbox").style.borderColor = "";
+// drag & drop
+$("dropzone").addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("over"); });
+$("dropzone").addEventListener("dragleave", e => { if (!$("dropzone").contains(e.relatedTarget)) $("dropzone").classList.remove("over"); });
+$("dropzone").addEventListener("drop", e => {
+  e.preventDefault(); $("dropzone").classList.remove("over");
   if (working) return;
-  const items = [...e.dataTransfer.items].filter(i => i.kind === "file");
-  const files = items.map(i => i.getAsFile()).filter(Boolean);
-  if (!files.length) return;
-  for (const [n, file] of files.slice(0, 4).entries()) {
-    const dummy = new Float32Array(0); dummy.asli = file;
-    setClip(files.length === 1 ? scene : n, dummy);
-  }
-  render();
+  const files = [...e.dataTransfer.files];
+  if (files.length) addFiles(files);
 });
 
 // pilihan cara kirim tampil sebelum petunjuk rekam; petunjuk disembunyikan saat upload

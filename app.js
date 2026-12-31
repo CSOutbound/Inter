@@ -171,7 +171,11 @@ const toBase64 = blob => new Promise((ok, fail) => {
   r.readAsDataURL(blob);
 });
 const save = () => { if (session) try { localStorage.setItem(KEY, JSON.stringify({ ...session, done: [...done] })); } catch (e) {} };
-const formInfo = () => Object.fromEntries(new FormData(form));
+const formInfo = () => {
+  const o = Object.fromEntries(new FormData(form));
+  o.pengalaman = `[${o.level}, ${o.mode}] ${o.pengalaman}`;
+  return o;
+};
 // e-mel lain daripada yang sudah dihantar = pendaftar lain; e-mel sama atau kosong = orang yang sama (tiada duplikat)
 function checkPerson() {
   const email = $("email").value.trim().toLowerCase();
@@ -193,7 +197,7 @@ async function sendScenes(list) {
       msg.textContent = S.up(s + 1, n + 1, list.length);
       const data = await toBase64(toWav(clips[s]));
       if (!session) {
-        const info = { ...formInfo(), nda_url: CONFIG.NDA_URL };
+        const info = formInfo();
         const out = await api({ action: "daftar", data: info });
         session = { id: out.id, token: out.token, info: formInfo() }; save();
       }
@@ -238,7 +242,6 @@ $("ganti").addEventListener("click", () => { msg.textContent = ""; showThanks(fa
 
 form.addEventListener("submit", e => e.preventDefault());
 window.addEventListener("beforeunload", e => { if (rec || (working && !$("bar").hidden)) e.preventDefault(); });
-if (CONFIG.NDA_URL) $("nda").href = CONFIG.NDA_URL;
 
 // Pernah menghantar? Mulakan borang baharu. Rakaman yang sudah dihantar dibuang, yang belum dihantar disimpan.
 let sent = [];

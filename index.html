@@ -580,7 +580,7 @@ let scene = 0, rec = null, working = false, session = null, done = new Set();
 const clips = {}, history = [[], [], [], []];   // sampel audio bagi setiap kategori
 let from = 0, to = 0, anchor = null;            // bahagian gelombang yang dipilih
 const secs = s => clips[s] ? clips[s].length / RATE : 0;
-const complete = s => secs(s) >= MIN && secs(s) <= MAX;
+const complete = s => clips[s]?.asli ? true : secs(s) >= MIN && secs(s) <= MAX;
 const clock = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
 
 // simpan rakaman pada peranti supaya tidak hilang bila halaman ditutup
@@ -665,6 +665,7 @@ function render(note) {
   $("pause").hidden = !on;
   $("pause").textContent = rec?.state === "paused" ? S.resume : S.pause;
   const isUploadMode = form.querySelector("[name=mode]:checked")?.value === "upload";
+  $("tabs").style.display = isUploadMode ? "none" : "";
   $("edit").hidden = !clip || busy || isUploadMode;
   $("undo").disabled = busy || !history[scene].length;
   $("undo").style.display = isUploadMode ? "none" : "";
@@ -678,6 +679,7 @@ function render(note) {
   $("semua").textContent = S.all(ready);
   $("semua").disabled = busy || !ready || closed;
   $("state").textContent = note ?? (on ? "" : !clip ? S.none
+    : clip.asli ? `✓ ${clip.asli.name}`
     : secs(scene) < MIN ? S.short(MIN)
     : secs(scene) > MAX ? S.long
     : S.ready(clock(secs(scene))));
@@ -923,21 +925,13 @@ area.forEach(el => el.style.display = "none");
 form.querySelectorAll("[name=mode]").forEach(r => r.addEventListener("change", () => {
   if (rec) rec.stop();
   const up = r.value === "upload";
-  area.forEach(el => el.style.display = "");
+  area.forEach(el => el.style.display = up && el === $("tabs") ? "none" : "");
   $("upbox").hidden = !up;
   $("script").hidden = up;
   $("rec").style.display = $("pause").style.display = up ? "none" : "";
-  // sembunyikan waveform/editor dan undo saat mode upload
-  $("edit").style.display = up ? "none" : "";
+  const isUploadMode = up;
+  $("edit").hidden = true;
   $("undo").style.display = up ? "none" : "";
-  // sembunyikan teks petunjuk cut saat upload (sudah ada di dalam #edit, ikut tersembunyi)
-  const editor = form.querySelector(".editor");
-  const audioEl = form.querySelector("audio");
-  if (editor) editor.style.display = up ? "none" : "";
-  if (audioEl) audioEl.style.display = up ? "none" : "";
-  document.querySelectorAll(".scene p.small, .scene > p").forEach(el => {
-    if (el.textContent.includes("waveform") || el.textContent.includes("gelombang") || el.textContent.includes("Cut") || el.textContent.includes("Potong")) el.style.display = up ? "none" : "";
-  });
 }));
 
 $("unduh").addEventListener("click", () => {
@@ -955,19 +949,30 @@ const categoryOf = name => {
   return k >= 0 ? k : /^[1-4](?!\d)/.test(name) ? Number(name[0]) - 1 : -1;
 };
 ["berkas", "map"].forEach(id => $(id).addEventListener("change", async e => {
-  const files = [...e.target.files].filter(f => /\.(wav|mp3|m4a)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const files = [...e.target.files].filter(f => /\.(wav|mp3|m4a)$/i.test(f.name));
   e.target.value = "";
-  if (working) return;
-  if (!files.length || files.length > 4) { render(S.fail + " (WAV, MP3, M4A: 1–4)"); return; }
-  // selalu gunakan kategori aktif untuk file tunggal; untuk banyak file pakai urutan
-  let slots = files.length === 1 ? [scene] : files.map((f, n) => n);
-  working = true; render(S.proc);
-  let note;
-  for (const [n, file] of files.entries()) {
-    try { const x = await decode(file); if (file.size <= 30 * 1024 * 1024) x.asli = file; setClip(slots[n], x); } catch (err) { note = `${S.fail} ${file.name}`; }
+  if (working || !files.length) return;
+  // mode upload: simpan file langsung tanpa decode, urutan file = urutan scene 0-3
+  for (const [n, file] of files.slice(0, 4).entries()) {
+    const dummy = new Float32Array(0); dummy.asli = file;
+    setClip(files.length === 1 ? scene : n, dummy);
   }
-  working = false; render(note);
+  render();
 }));
+
+// drag & drop ke upbox
+$("upbox").addEventListener("dragover", e => { e.preventDefault(); $("upbox").style.borderColor = "#2348b8"; });
+$("upbox").addEventListener("dragleave", () => { $("upbox").style.borderColor = ""; });
+$("upbox").addEventListener("drop", e => {
+  e.preventDefault(); $("upbox").style.borderColor = "";
+  const files = [...e.dataTransfer.files].filter(f => /\.(wav|mp3|m4a)$/i.test(f.name));
+  if (!files.length || working) return;
+  for (const [n, file] of files.slice(0, 4).entries()) {
+    const dummy = new Float32Array(0); dummy.asli = file;
+    setClip(files.length === 1 ? scene : n, dummy);
+  }
+  render();
+});
 
 // pilihan cara kirim tampil sebelum petunjuk rekam; petunjuk disembunyikan saat upload
 (() => {

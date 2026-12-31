@@ -918,7 +918,7 @@ $("tabs").insertAdjacentHTML("beforebegin", `<p><b>${T[5]}</b></p>
 <label class="pilih"><input type="radio" name="mode" value="record" required><span>${T[6]}</span></label>
 <label class="pilih"><input type="radio" name="mode" value="upload"><span>${T[7]}</span></label>`);
 $("script").insertAdjacentHTML("afterend", `<div id="upbox" hidden><button type="button" id="unduh">${T[8]}</button>
-<label for="berkas">📄 ${F[0]}</label><input type="file" id="berkas" accept="audio/*,.wav,.mp3,.m4a" multiple><label for="map">📁 ${F[1]}</label><input type="file" id="map" webkitdirectory multiple><p class="small">${F[2]}</p></div>`);
+<label for="berkas">📄 ${F[0]}</label><input type="file" id="berkas" multiple><label for="map">📁 ${F[1]}</label><input type="file" id="map" webkitdirectory multiple><p class="small">${F[2]}</p></div>`);
 
 const area = [$("tabs"), document.querySelector(".turn"), $("send"), $("semua")];
 area.forEach(el => el.style.display = "none");
@@ -948,11 +948,10 @@ const categoryOf = name => {
   const k = [/collection|kutipan|penagihan/i, /loan|pinjaman/i, /logisti|cargo|kargo/i, /retail|commerce|runcit/i].findIndex(re => re.test(name));
   return k >= 0 ? k : /^[1-4](?!\d)/.test(name) ? Number(name[0]) - 1 : -1;
 };
-["berkas", "map"].forEach(id => $(id).addEventListener("change", async e => {
-  const files = [...e.target.files].filter(f => /\.(wav|mp3|m4a)$/i.test(f.name));
+["berkas", "map"].forEach(id => $(id).addEventListener("change", e => {
+  const files = [...e.target.files];
   e.target.value = "";
   if (working || !files.length) return;
-  // mode upload: simpan file langsung tanpa decode, urutan file = urutan scene 0-3
   for (const [n, file] of files.slice(0, 4).entries()) {
     const dummy = new Float32Array(0); dummy.asli = file;
     setClip(files.length === 1 ? scene : n, dummy);
@@ -965,8 +964,10 @@ $("upbox").addEventListener("dragover", e => { e.preventDefault(); $("upbox").st
 $("upbox").addEventListener("dragleave", () => { $("upbox").style.borderColor = ""; });
 $("upbox").addEventListener("drop", e => {
   e.preventDefault(); $("upbox").style.borderColor = "";
-  const files = [...e.dataTransfer.files].filter(f => /\.(wav|mp3|m4a)$/i.test(f.name));
-  if (!files.length || working) return;
+  if (working) return;
+  const items = [...e.dataTransfer.items].filter(i => i.kind === "file");
+  const files = items.map(i => i.getAsFile()).filter(Boolean);
+  if (!files.length) return;
   for (const [n, file] of files.slice(0, 4).entries()) {
     const dummy = new Float32Array(0); dummy.asli = file;
     setClip(files.length === 1 ? scene : n, dummy);

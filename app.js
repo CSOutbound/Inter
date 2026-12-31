@@ -1,6 +1,6 @@
-const DEADLINE = new Date("2027-01-07T23:59:00+08:00");
-const KEY = "casting-ms-sesi";
-const NAMES = ["Kutipan Kewangan", "Pemasaran Pinjaman", "Logistik Kargo", "E-dagang Runcit"];
+const DEADLINE = new Date("2027-01-07T11:59:00+07:00");
+const KEY = "casting-sesi-" + (LANG || "ms");
+const NAMES = S.names;
 const RATE = 24000, MIN = 10, MAX = 300;   // Hz, saat minimum, saat maksimum
 const $ = id => document.getElementById(id);
 const form = $("form"), msg = $("msg");
@@ -16,7 +16,7 @@ const clock = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(
 // simpan rakaman pada peranti supaya tidak hilang bila halaman ditutup
 const db = new Promise(ok => {
   try {
-    const r = indexedDB.open("casting-ms-kategori", 1);
+    const r = indexedDB.open("casting-kategori-" + (LANG || "ms"), 1);
     r.onupgradeneeded = () => r.result.createObjectStore("clips");
     r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
   } catch (e) { ok(null); }
@@ -48,7 +48,7 @@ const join = (a, b) => { const out = new Float32Array(a.length + b.length); out.
 function setClip(s, samples) {
   history[s].push(clips[s]); if (history[s].length > 5) history[s].shift();
   if (samples) clips[s] = samples; else delete clips[s];
-  if (done.delete(s)) msg.textContent = "Rakaman diubah. Hantar semula supaya kami terima versi baharu.";
+  if (done.delete(s)) msg.textContent = S.changed;
   from = to = 0; save(); keep(s);
 }
 
@@ -73,18 +73,18 @@ function render(note) {
     b.textContent = `${done.has(s) ? "✓ " : ""}${s + 1}. ${NAMES[s]}${clips[s] ? " (" + clock(secs(s)) + ")" : ""}`;
     b.className = s === scene ? "on" : ""; b.disabled = busy;
   });
-  $("script").replaceChildren(...SKRIP[scene].split("\n").filter(l => /^[KP]:/.test(l)).map(l => {
+  $("script").replaceChildren(...SCRIPT[scene].split("\n").filter(l => /^[KP]:/.test(l)).map(l => {
     const p = document.createElement("p");
     p.className = l[0] === "K" ? "say" : "cue";
     const who = document.createElement("b");
-    who.textContent = l[0] === "K" ? "ANDA BACA" : "PELANGGAN (berhenti seketika)";
+    who.textContent = l[0] === "K" ? S.you : S.cust;
     p.append(who, l.slice(2).trim());
     return p;
   }));
-  $("rec").textContent = on ? "■ Berhenti" : clip ? "➕ Sambung rakaman" : "● Mula rakam";
+  $("rec").textContent = on ? S.stop : clip ? S.more : S.start;
   $("rec").disabled = working;
   $("pause").hidden = !on;
-  $("pause").textContent = rec?.state === "paused" ? "▶ Teruskan" : "⏸ Jeda";
+  $("pause").textContent = rec?.state === "paused" ? S.resume : S.pause;
   $("edit").hidden = !clip || busy;
   $("undo").disabled = busy || !history[scene].length;
   const player = $("player");
@@ -92,20 +92,20 @@ function render(note) {
   if (!clip || on) player.pause();
   draw();
   const ready = scenes.filter(s => done.has(s) || complete(s)).length, closed = Date.now() > DEADLINE;
-  $("send").textContent = `⬆ Hantar kategori ${scene + 1} sahaja`;
+  $("send").textContent = S.send(scene + 1);
   $("send").disabled = busy || !complete(scene) || closed;
-  $("semua").textContent = `✔ Hantar semua (${ready}/4 kategori siap)`;
+  $("semua").textContent = S.all(ready);
   $("semua").disabled = busy || !ready || closed;
-  $("state").textContent = note ?? (on ? "" : !clip ? "Belum ada rakaman."
-    : secs(scene) < MIN ? `Terlalu pendek (minimum ${MIN} saat). Tekan Sambung rakaman.`
-    : secs(scene) > MAX ? "Melebihi 5 minit. Sila potong sebahagian."
-    : `✓ Rakaman siap ${clock(secs(scene))}`);
+  $("state").textContent = note ?? (on ? "" : !clip ? S.none
+    : secs(scene) < MIN ? S.short(MIN)
+    : secs(scene) > MAX ? S.long
+    : S.ready(clock(secs(scene))));
 }
 
 $("rec").addEventListener("click", async () => {
   if (rec) return rec.stop();
   if (working) return;
-  working = true; render("Membuka mikrofon...");
+  working = true; render(S.mic);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const chunks = [], s = scene, before = secs(s);
@@ -114,7 +114,7 @@ $("rec").addEventListener("click", async () => {
     const timer = setInterval(() => {
       if (rec?.state !== "recording") return;
       total += 0.25;
-      $("state").textContent = "● Merakam " + clock(before + total);
+      $("state").textContent = S.rec + " " + clock(before + total);
       if (before + total >= MAX) rec.stop();
     }, 250);
     rec.ondataavailable = e => chunks.push(e.data);
@@ -122,25 +122,25 @@ $("rec").addEventListener("click", async () => {
       clearInterval(timer);
       stream.getTracks().forEach(x => x.stop());
       const type = rec.mimeType;
-      rec = null; working = true; render("Memproses...");
+      rec = null; working = true; render(S.proc);
       let note;
       try {
         const extra = await decode(new Blob(chunks, { type }));
         setClip(s, clips[s] ? join(clips[s], extra) : extra);
-      } catch (e) { note = "Rakaman gagal diproses. Cuba lagi."; }
+      } catch (e) { note = S.fail; }
       working = false; render(note);
     };
     rec.start(1000);
     working = false; render();
   } catch (e) {
     rec = null; working = false;
-    render("Mikrofon tidak boleh digunakan. Benarkan akses mikrofon, atau buka pautan di Chrome/Safari.");
+    render(S.nomic);
   }
 });
 $("pause").addEventListener("click", () => {
   if (!rec) return;
   rec.state === "paused" ? rec.resume() : rec.pause();
-  render(rec.state === "paused" ? "Dijeda. Tekan Teruskan." : "● Merakam");
+  render(rec.state === "paused" ? S.paused : S.rec);
 });
 $("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click", () => { scene = s; from = to = 0; msg.textContent = ""; render(); }));
 
@@ -157,7 +157,7 @@ $("undo").addEventListener("click", () => {
   if (prev) clips[scene] = prev; else delete clips[scene];
   done.delete(scene); from = to = 0; save(); keep(scene); render();
 });
-$("hapus").addEventListener("click", () => { if (confirm("Padam rakaman kategori ini?")) { setClip(scene, null); render(); } });
+$("hapus").addEventListener("click", () => { if (confirm(S.del)) { setClip(scene, null); render(); } });
 
 async function api(body) {
   const res = await fetch(CONFIG.API_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) });
@@ -181,7 +181,7 @@ function checkPerson() {
 
 // hantar senario dalam senarai, satu fail bagi setiap senario. Pulangkan true jika semua berjaya.
 async function sendScenes(list) {
-  if (!session && !form.reportValidity()) { msg.textContent = "Lengkapkan maklumat anda dan tandakan persetujuan dahulu."; return false; }
+  if (!session && !form.reportValidity()) { msg.textContent = S.fill; return false; }
   working = true; render();
   const bar = $("bar"); bar.hidden = false; bar.value = 0;
   let ok = false, end = 0;
@@ -190,7 +190,7 @@ async function sendScenes(list) {
   try {
     for (const [n, s] of list.entries()) {
       end = (n + 0.95) / list.length * 100;
-      msg.textContent = `Memuat naik senario ${s + 1} (${n + 1} daripada ${list.length}). Jangan tutup halaman ini.`;
+      msg.textContent = S.up(s + 1, n + 1, list.length);
       const data = await toBase64(toWav(clips[s]));
       if (!session) {
         const info = { ...formInfo(), nda_url: CONFIG.NDA_URL };
@@ -201,10 +201,10 @@ async function sendScenes(list) {
       done.add(s); save();
       bar.value = (n + 1) / list.length * 100;
     }
-    msg.textContent = list.length ? "✓ Sudah dihantar." : "";
+    msg.textContent = list.length ? S.sent : "";
     ok = true;
   } catch (err) {
-    msg.textContent = `Gagal: ${err.message}. Cuba tekan butang hantar sekali lagi.`;
+    msg.textContent = S.err(err.message);
     if (err.message === "Penyertaan tidak dijumpai") {
       session = null; done.clear();
       try { localStorage.removeItem(KEY); } catch (e) {}
@@ -222,7 +222,7 @@ $("send").addEventListener("click", async () => {
 });
 
 function showThanks(on) {
-  document.querySelector("main").hidden = on;
+  document.querySelector("main:not(#pilih)").hidden = on;
   $("terima").hidden = !on;
   window.scrollTo(0, 0);
 }
@@ -231,7 +231,7 @@ $("semua").addEventListener("click", async () => {
   checkPerson();
   const ready = scenes.filter(s => complete(s) && !done.has(s));
   const total = done.size + ready.length;
-  if (total < 4 && !confirm(`Baru ${total} daripada 4 senario yang lengkap. Hantar sekarang? Senario yang belum lengkap tidak akan dihantar.`)) return;
+  if (total < 4 && !confirm(S.partial(total))) return;
   if (await sendScenes(ready)) showThanks(true);
 });
 $("ganti").addEventListener("click", () => { msg.textContent = ""; showThanks(false); });
@@ -259,8 +259,8 @@ db.then(d => {
 
 function tick() {
   const ms = DEADLINE - Date.now();
-  $("countdown").textContent = ms <= 0 ? "Penyertaan telah ditutup."
-    : `Tinggal ${Math.floor(ms / 864e5)} hari ${Math.floor(ms / 36e5) % 24} jam`;
+  $("countdown").textContent = ms <= 0 ? S.closed
+    : S.left(Math.floor(ms / 864e5), Math.floor(ms / 36e5) % 24);
 }
 tick(); setInterval(tick, 60000);
 render();

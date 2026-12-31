@@ -65,3 +65,7 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 .script b{display:block;font-size:.75rem;letter-spacing:.03em;color:#2348b8}
 .script .cue b{color:#6b7280}
 #buang,#hapus,#undo{margin:8px 6px 0 0;padding:9px 12px;background:#eef2fd;color:#2348b8}
+
+.cara{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cara label.pilih{margin:0;font-weight:600}
+#upbox input[type=file]{border:2px dashed #2348b8;background:#eef2fd;padding:18px}

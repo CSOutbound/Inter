@@ -35,7 +35,6 @@ function render() {
     cell(tr, [r.nama, `${r.gender}, ${r.usia} th`]);
     cell(tr, [r.email, r.whatsapp, r.instagram]);
     cell(tr, [r.bahasa, "Asli: " + r.native, "Daerah: " + r.daerah, "Aksen: " + r.aksen]);
-    cell(tr, [r.nda ? "Setuju " + r.nda : "-"]);
     cell(tr, [r.pengalaman]);
     cell(tr, [r.rate]);
     const td = tr.insertCell();

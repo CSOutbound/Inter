@@ -1,7 +1,7 @@
 const DEADLINE = new Date("2027-01-07T11:59:00+07:00");
 const KEY = "casting-sesi-" + (LANG || "ms");
 const NAMES = S.names;
-const RATE = 24000, MIN = 10, MAX = 300;   // Hz, saat minimum, saat maksimum
+const RATE = 48000, MIN = 10, MAX = 300;   // Hz, saat minimum, saat maksimum
 const $ = id => document.getElementById(id);
 const form = $("form"), msg = $("msg");
 const scenes = [0, 1, 2, 3];
@@ -16,14 +16,14 @@ const clock = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(
 // simpan rakaman pada peranti supaya tidak hilang bila halaman ditutup
 const db = new Promise(ok => {
   try {
-    const r = indexedDB.open("casting-kategori-" + (LANG || "ms"), 1);
+    const r = indexedDB.open("casting-kategori48-" + (LANG || "ms"), 1);
     r.onupgradeneeded = () => r.result.createObjectStore("clips");
     r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
   } catch (e) { ok(null); }
 });
 const keep = async s => {
   const d = await db;
-  if (d) try { const t = d.transaction("clips", "readwrite").objectStore("clips"); clips[s] ? t.put(clips[s], s) : t.delete(s); } catch (e) {}
+  if (d) try { const t = d.transaction("clips", "readwrite").objectStore("clips"); clips[s] ? t.put({ a: clips[s], f: clips[s].asli }, s) : t.delete(s); } catch (e) {}
 };
 
 function toWav(samples) {
@@ -36,6 +36,15 @@ function toWav(samples) {
   text(36, "data"); view.setUint32(40, samples.length * 2, true);
   samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
   return new Blob([view], { type: "audio/wav" });
+}
+// MP3 192 kbps mono 48 kHz (WAV bila pustaka gagal dimuat)
+function toMp3(samples) {
+  if (!window.lamejs) return toWav(samples);
+  const enc = new lamejs.Mp3Encoder(1, RATE, 192), out = [];
+  const pcm = Int16Array.from(samples, v => Math.max(-1, Math.min(1, v)) * 32767);
+  for (let i = 0; i < pcm.length; i += 1152) out.push(enc.encodeBuffer(pcm.subarray(i, i + 1152)));
+  out.push(enc.flush());
+  return new Blob(out, { type: "audio/mpeg" });
 }
 async function decode(blob) {
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
@@ -195,13 +204,17 @@ async function sendScenes(list) {
     for (const [n, s] of list.entries()) {
       end = (n + 0.95) / list.length * 100;
       msg.textContent = S.up(s + 1, n + 1, list.length);
-      const data = await toBase64(toWav(clips[s]));
+      // file upload yang tidak diedit dikirim apa adanya; rekaman jadi MP3
+      const asli = clips[s].asli;
+      const blob = asli || toMp3(clips[s]);
+      const ext = asli ? asli.name.split(".").pop().toLowerCase() : blob.type === "audio/mpeg" ? "mp3" : "wav";
+      const data = await toBase64(blob);
       if (!session) {
         const info = formInfo();
         const out = await api({ action: "daftar", data: info });
         session = { id: out.id, token: out.token, info: formInfo() }; save();
       }
-      await api({ action: "upload", id: session.id, token: session.token, scene: s, ext: "wav", data });
+      await api({ action: "upload", id: session.id, token: session.token, scene: s, ext, data });
       done.add(s); save();
       bar.value = (n + 1) / list.length * 100;
     }
@@ -255,7 +268,7 @@ db.then(d => {
     const c = req.result;
     if (!c) return render();
     if (sent.includes(c.key)) c.delete();
-    else clips[c.key] = c.value;
+    else { const v = c.value; clips[c.key] = v.a || v; if (v.f) clips[c.key].asli = v.f; }
     c.continue();
   };
 });

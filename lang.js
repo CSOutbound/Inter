@@ -75,9 +75,10 @@ document.getElementById("pilih").hidden = !!LANG;
 document.querySelector("main:not(#pilih)").hidden = !LANG;
 LANGS.forEach(([code, name]) => {
   const b = document.createElement("button");
-  b.type = "button"; b.className = "big"; b.dir = "auto";
+  b.type = "button"; b.dir = "auto";
   b.disabled = !READY.includes(code);
-  b.textContent = b.disabled ? name + " (soon)" : name;
+  b.className = "lang-btn" + (b.disabled ? " soon" : "");
+  b.textContent = name;
   b.onclick = () => location.search = "?lang=" + code;
   document.getElementById("daftarBahasa").append(b);
 });

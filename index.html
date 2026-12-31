@@ -900,9 +900,9 @@ EXTRA["es-MX"] = EXTRA["es-ES"];
 const T = EXTRA[LANG] || EXTRA.en;
 // [pilih fail, pilih folder, petunjuk]
 const FILES = {
-en:["Choose files","Or choose a folder","Name your files 1 to 4 (or Collection, Loan, Logistics, Retail). A single file goes to the selected category. Then tap Send."],
-ms:["Pilih fail","Atau pilih folder","Namakan fail 1 hingga 4 (atau Collection, Loan, Logistics, Retail). Satu fail masuk ke kategori yang dipilih. Kemudian tekan Hantar."],
-id:["Pilih file","Atau pilih folder","Beri nama file 1 sampai 4 (atau Collection, Loan, Logistics, Retail). Satu file masuk ke kategori yang dipilih. Lalu tekan Kirim."]};
+en:["Choose files","Or choose a folder","Please write your full name and the category you chose in the file name. A single file goes to the selected category. Then tap Send."],
+ms:["Pilih fail","Atau pilih folder","Sila tulis nama penuh dan kategori yang anda pilih dalam nama fail. Satu fail masuk ke kategori yang dipilih. Kemudian tekan Hantar."],
+id:["Pilih file","Atau pilih folder","Mohon tulis nama lengkap dan kategori yang kamu pilih dalam nama file. Satu file masuk ke kategori yang dipilih. Lalu tekan Kirim."]};
 const F = FILES[LANG] || FILES.en;
 document.querySelector("[for=instagram]").textContent = T[0];
 $("instagram").required = true; $("instagram").maxLength = 120;
@@ -928,11 +928,13 @@ form.querySelectorAll("[name=mode]").forEach(r => r.addEventListener("change", (
 }));
 
 $("unduh").addEventListener("click", () => {
-  const text = SCRIPT.map((s, i) => `${i + 1}. ${S.names[i]}\n\n` +
-    s.split("\n").map(l => `${l[0] === "K" ? S.you : S.cust}: ${l.slice(2).trim()}`).join("\n\n")).join("\n\n\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/plain" }));
-  a.download = `script-${LANG}.txt`; a.click();
+  const lines = SCRIPT.map((s, i) => `<h2>${i + 1}. ${S.names[i]}</h2>` +
+    s.split("\n").map(l => `<p><b>${l[0] === "K" ? S.you : S.cust}:</b> ${l.slice(2).trim()}</p>`).join("")).join("");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Script ${LANG}</title><style>body{font:14px/1.6 sans-serif;max-width:700px;margin:40px auto;padding:0 20px}h2{margin-top:2em;color:#2348b8}p{margin:6px 0}b{color:#1c2330}@media print{h2{page-break-before:auto}}</style></head><body>${lines}</body></html>`;
+  const w = window.open("", "_blank");
+  w.document.write(html);
+  w.document.close();
+  w.onload = () => w.print();
 });
 // kenal pasti kategori daripada nama fail
 const categoryOf = name => {
@@ -944,8 +946,8 @@ const categoryOf = name => {
   e.target.value = "";
   if (working) return;
   if (!files.length || files.length > 4) { render(S.fail + " (WAV, MP3, M4A: 1–4)"); return; }
-  let slots = files.map(f => categoryOf(f.name));
-  if (slots.some(s => s < 0) || new Set(slots).size < slots.length) slots = files.map((f, n) => files.length === 1 ? scene : n);
+  // selalu gunakan kategori aktif untuk file tunggal; untuk banyak file pakai urutan
+  let slots = files.length === 1 ? [scene] : files.map((f, n) => n);
   working = true; render(S.proc);
   let note;
   for (const [n, file] of files.entries()) {

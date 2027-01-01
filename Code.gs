@@ -105,9 +105,10 @@ function upload(req) {
   const get = name => row.values[col(name) - 1];
   const lang = LANGS[get("bahasa")];
   const clean = s => s.replace(/[^\p{L}\p{M}\p{N} -]/gu, "").trim();
-  // Format dari brief: Language_Scene_Accent_Gender_Age_Name
-  const name = [lang[0], scene, lang[1], clean(get("gender")), clean(get("usia")), clean(get("nama"))]
-    .join("_") + "." + req.ext;
+  // Jika file di-upload langsung, pakai nama asli file; jika rekam di web, pakai format brief
+  const name = req.filename
+    ? req.filename.replace(/[^\p{L}\p{M}\p{N}._\- ]/gu, "").trim() || (lang[0] + "_" + scene + "." + req.ext)
+    : [lang[0], scene, lang[1], clean(get("gender")), clean(get("usia")), clean(get("nama"))].join("_") + "." + req.ext;
   const blob = Utilities.newBlob(Utilities.base64Decode(req.data), MIME[req.ext], name);
   const root = getRoot();
   const folder = withLock(() => {

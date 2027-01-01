@@ -86,6 +86,9 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 .cara label.pilih{margin:0;font-weight:600}
 #upbox input[type=file]{display:none}
 .dropzone{border:2px dashed #c5ccd8;border-radius:14px;padding:32px 20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;background:#fafbfc;margin:10px 0}
+#loading{position:fixed;inset:0;background:#f5f6f8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:999}
+#loading .sp{width:40px;height:40px;border:4px solid #dde1e8;border-top-color:#2348b8;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .dropzone.over{border-color:#2348b8;background:#eef2fd}
 .dropzone .dz-icon{font-size:2rem;margin-bottom:8px}
 .dropzone .dz-text{font-size:.95rem;color:#5b6575}
@@ -100,6 +103,7 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 </style>
 </head>
 <body>
+<div id="loading"><div class="sp"></div><p style="color:#5b6575;font-size:.95rem">Loading...</p></div>
 <main id="pilih" hidden>
 <section class="card">
 <h1>Voice Casting</h1>
@@ -559,6 +563,7 @@ if (LANG === "id") Object.assign(S, S_ID);
 if (X[LANG]) Object.assign(S, X[LANG].S);
 
 document.getElementById("pilih").hidden = !!LANG;
+document.getElementById("loading").hidden = true;
 document.querySelector("main:not(#pilih)").hidden = !LANG;
 LANGS.forEach(([code, name]) => {
   const b = document.createElement("button");
@@ -571,7 +576,7 @@ LANGS.forEach(([code, name]) => {
 });
 if (LANG) {
   document.documentElement.lang = LANG;
-  if (LANG === "ar") document.documentElement.dir = "rtl";
+  if (LANG === "ar") { document.documentElement.dir = "rtl"; document.documentElement.style.fontFamily = "system-ui, Arial, sans-serif"; }
   document.querySelector("[name=bahasa]").value = LANG.toUpperCase();
   const page = X[LANG] ? X[LANG].page.split("|") : LANG === "id" ? PAGE_ID : EN ? PAGE_EN : null;
   if (page) document.querySelectorAll("[data-i]").forEach(el => el.textContent = page[el.dataset.i]);
@@ -811,7 +816,7 @@ async function sendScenes(list) {
         const out = await api({ action: "daftar", data: info });
         session = { id: out.id, token: out.token, info: formInfo() }; save();
       }
-      await api({ action: "upload", id: session.id, token: session.token, scene: s, ext, data });
+      await api({ action: "upload", id: session.id, token: session.token, scene: s, ext, data, filename: asli ? asli.name : null });
       done.add(s); save();
       bar.value = (n + 1) / list.length * 100;
     }
@@ -954,6 +959,9 @@ $("script").insertAdjacentHTML("afterend", `<div id="upbox" hidden>
 
 const area = [$("tabs"), document.querySelector(".turn"), $("send"), $("semua")];
 area.forEach(el => el.style.display = "none");
+// Default: pilih mode "record" otomatis supaya form langsung tampil
+const defaultMode = form.querySelector("[name=mode][value=record]");
+if (defaultMode) { defaultMode.checked = true; area.forEach(el => el.style.display = ""); $("upbox").hidden = true; $("script").hidden = false; }
 form.querySelectorAll("[name=mode]").forEach(r => r.addEventListener("change", () => {
   if (rec) rec.stop();
   const up = r.value === "upload";
@@ -1014,7 +1022,7 @@ function syncClipsFromUpload() {
 }
 
 function addFiles(newFiles) {
-  newFiles = [...newFiles];
+  newFiles = [...newFiles].filter(f => f.size > 0);
   if (!newFiles.length) return;
   const tooBig = newFiles.filter(f => f.size > 40 * 1024 * 1024);
   if (tooBig.length) {
@@ -1039,14 +1047,37 @@ $("dropzone").addEventListener("click", () => $("berkas").click());
   e.target.value = "";
 }));
 
-// drag & drop
+// drag & drop — support file individual dan folder (baca rekursif isi folder)
+async function readEntry(entry) {
+  return new Promise(resolve => {
+    if (entry.isFile) {
+      entry.file(f => resolve([f]), () => resolve([]));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const readAll = () => reader.readEntries(entries => {
+        if (!entries.length) {
+          Promise.all(all.map(readEntry)).then(res => resolve(res.flat()));
+        } else { all.push(...entries); readAll(); }
+      }, () => resolve([]));
+      readAll();
+    } else resolve([]);
+  });
+}
+
 $("dropzone").addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("over"); });
 $("dropzone").addEventListener("dragleave", e => { if (!$("dropzone").contains(e.relatedTarget)) $("dropzone").classList.remove("over"); });
-$("dropzone").addEventListener("drop", e => {
+$("dropzone").addEventListener("drop", async e => {
   e.preventDefault(); $("dropzone").classList.remove("over");
   if (working) return;
-  const files = [...e.dataTransfer.files];
-  if (files.length) addFiles(files);
+  const items = [...e.dataTransfer.items];
+  if (items.length && items[0].webkitGetAsEntry) {
+    const entries = items.map(i => i.webkitGetAsEntry()).filter(Boolean);
+    const nested = await Promise.all(entries.map(readEntry));
+    addFiles(nested.flat());
+  } else {
+    addFiles(e.dataTransfer.files);
+  }
 });
 
 // pilihan cara kirim tampil sebelum petunjuk rekam; petunjuk disembunyikan saat upload

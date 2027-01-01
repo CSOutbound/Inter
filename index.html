@@ -807,7 +807,6 @@ $("pause").addEventListener("click", async () => {
     }, 400);
   }
 });
-});
 $("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click", () => { scene = s; from = to = 0; msg.textContent = ""; render(); }));
 
 const at = e => { const r = $("wave").getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };

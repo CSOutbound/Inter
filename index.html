@@ -927,7 +927,19 @@ $("undo").addEventListener("click", () => {
   if (prev) clips[scene] = prev; else delete clips[scene];
   done.delete(scene); from = to = 0; save(); keep(scene); render();
 });
-$("hapus").addEventListener("click", () => { if (confirm(S.del)) { setClip(scene, null); render(); } });
+$("hapus").addEventListener("click", () => {
+  if (confirm(S.del)) {
+    setClip(scene, null);
+    // reset semua state rekaman supaya resume tidak membawa audio lama
+    if (recScene === scene) {
+      recClipBefore = null;
+      recChunks = [];
+      previewedUpTo = 0;
+      pausedOnce = false;
+    }
+    render();
+  }
+});
 
 async function api(body) {
   const res = await fetch(CONFIG.API_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) });

@@ -193,6 +193,7 @@ setTimeout(() => { const l = document.getElementById("loading"); if (l) l.hidden
 <p class="small" data-i="33">Nak potong? Seret jari pada gelombang untuk pilih bahagian, kemudian tekan Potong.</p>
 <canvas id="wave" width="600" height="80" aria-label="Gelombang rakaman"></canvas>
 <button type="button" id="buang" disabled data-i="34">✂ Potong pilihan</button>
+<button type="button" id="play-sel" disabled>▶ Play pilihan</button>
 <button type="button" id="hapus" data-i="35">🗑 Padam semua</button>
 </div>
 <button type="button" id="undo" data-i="36">↶ Undur</button>
@@ -682,6 +683,7 @@ function draw() {
     g.fillRect(x, (h - Math.max(1, peak * h)) / 2, 1, Math.max(1, peak * h));
   }
   $("buang").disabled = (to - from) * secs(scene) < 0.2;
+  $("play-sel").disabled = (to - from) * secs(scene) < 0.2;
 }
 
 function render(note) {
@@ -782,6 +784,20 @@ $("wave").addEventListener("pointermove", e => { if (anchor === null) return; fr
 $("buang").addEventListener("click", () => {
   const s = clips[scene], out = join(s.subarray(0, Math.floor(from * s.length)), s.subarray(Math.ceil(to * s.length)));
   setClip(scene, out.length ? out : null); render();
+});
+// ▶ Putar hanya bahagian yang dipilih pada gelombang
+$("play-sel").addEventListener("click", () => {
+  const s = clips[scene], p = $("player");
+  if (!s) return;
+  const a = Math.floor(from * s.length), b = Math.ceil(to * s.length);
+  if (b - a < 1) return;
+  const part = s.slice(a, b);
+  const oldClip = p.clip;
+  p.clip = null; p.src = URL.createObjectURL(toWav(part));
+  p.play();
+  const back = () => { p.removeEventListener("ended", back); p.removeEventListener("pause", back);
+    if (p.clip === null) { p.clip = oldClip; p.src = oldClip ? URL.createObjectURL(toWav(oldClip)) : ""; } };
+  p.addEventListener("ended", back); p.addEventListener("pause", back);
 });
 $("undo").addEventListener("click", () => {
   const prev = history[scene].pop();

@@ -624,6 +624,7 @@ const scenes = [0, 1, 2, 3];
 let scene = 0, rec = null, working = false, session = null, done = new Set();
 let sending = false;  // upload berjalan di belakang; tidak menghalangi merekam kategori lain
 let recChunks = [], recScene = 0, recClipBefore = null;  // akses dari handler pause
+let previewedUpTo = 0, pausedOnce = false;              // pelacak chunk yang sudah jadi preview jeda
 const clips = {}, history = [[], [], [], []];   // sampel audio bagi setiap kategori
 let from = 0, to = 0, anchor = null;            // bahagian gelombang yang dipilih
 const secs = s => clips[s] ? clips[s].length / RATE : 0;
@@ -679,7 +680,11 @@ function setClip(s, samples) {
 }
 
 function draw() {
-  const c = $("wave"), g = c.getContext("2d"), s = clips[scene], w = c.width, h = c.height;
+  const c = $("wave");
+  // sync canvas resolution ke ukuran tampilan sesungguhnya
+  const dw = c.clientWidth || 600;
+  if (c.width !== dw) c.width = dw;
+  const g = c.getContext("2d"), s = clips[scene], w = c.width, h = c.height;
   g.clearRect(0, 0, w, h);
   // latar
   g.fillStyle = "#e8edf8";
@@ -711,8 +716,8 @@ function draw() {
     g.fillStyle = "#e03030";
     g.fillRect(Math.round(px) - 1, 0, 2, h);
   }
-  // tombol — disabled hanya saat aktif merekam
-  const isRec = !!rec;
+  // tombol — disabled saat rekam aktif (bukan jeda)
+  const isRec = !!rec && rec.state !== "paused";
   $("buang").disabled = (to - from) * secs(scene) < 0.2 || isRec;
   $("play-sel").disabled = (to - from) * secs(scene) < 0.2 || isRec;
   $("hapus").disabled = isRec;
@@ -782,6 +787,7 @@ $("rec").addEventListener("click", async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     recChunks = []; recScene = scene; recClipBefore = clips[scene] || null;
+    previewedUpTo = 0; pausedOnce = false;
     const s = recScene, before = secs(s);
     let total = 0;
     rec = new MediaRecorder(stream);
@@ -796,11 +802,17 @@ $("rec").addEventListener("click", async () => {
       clearInterval(timer);
       stream.getTracks().forEach(x => x.stop());
       const type = rec.mimeType;
+      // simpan clip yang sudah ada saat pause (kalau ada), sebagai base
+      const clipBase = clips[s] && clips[s] !== recClipBefore ? null : recClipBefore;
       rec = null; working = true; render(S.proc);
       let note;
       try {
-      const extra = await decode(new Blob(recChunks, { type }));
-        setClip(s, recClipBefore ? join(recClipBefore, extra) : extra);
+        // decode hanya chunk yang belum masuk ke preview jeda
+        const finalChunks = pausedOnce ? recChunks.slice(previewedUpTo) : recChunks;
+        const extra = await decode(new Blob(finalChunks.length ? finalChunks : recChunks, { type }));
+        // base: kalau ada preview jeda (clips[s] sudah diupdate), pakai itu; kalau tidak, recClipBefore
+        const base = pausedOnce ? clips[s] : recClipBefore;
+        setClip(s, base ? join(base, extra) : extra);
       } catch (e) { note = S.fail; }
       working = false; render(note);
       // auto-upload saat rekaman selesai (tombol Berhenti & Upload)
@@ -832,15 +844,22 @@ $("pause").addEventListener("click", async () => {
     render(S.paused);
     // requestData supaya chunk terbaru masuk ke ondataavailable
     try { rec.requestData(); } catch(e) {}
-    // tunggu sebentar lalu decode semua chunk yang sudah ada
+    // tunggu sebentar lalu decode HANYA chunk baru (sejak preview terakhir)
     setTimeout(async () => {
       if (!rec || rec.state !== "paused") return;
       try {
-        const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
+        // ambil hanya chunk baru sejak previewedUpTo
+        const newChunks = recChunks.slice(previewedUpTo);
+        const blob = new Blob(newChunks, { type: rec.mimeType || "audio/webm" });
         if (blob.size < 2000) return;
-        const preview = await decode(blob);
-        const combined = clips[recScene] ? join(clips[recScene], preview) : preview;
-        // simpan sementara: waveform langsung tampil saat jeda
+        const newAudio = await decode(blob);
+        // base: recClipBefore + semua yang sudah jadi preview sebelumnya
+        const base = clips[recScene]; // sudah berisi hasil edit jeda sebelumnya
+        const combined = base ? join(base, newAudio) : newAudio;
+        // simpan jumlah chunk yang sudah jadi preview
+        previewedUpTo = recChunks.length;
+        pausedOnce = true;
+        // update clips untuk tampilan waveform dan edit saat jeda
         clips[recScene] = combined;
         from = to = 0;
         const player = $("player");
@@ -856,7 +875,7 @@ $("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click
 const at = e => { const r = $("wave").getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
 $("wave").addEventListener("pointerdown", e => { anchor = from = to = at(e); $("wave").setPointerCapture(e.pointerId); draw(); });
 $("wave").addEventListener("pointermove", e => { if (anchor === null) return; from = Math.min(anchor, at(e)); to = Math.max(anchor, at(e)); draw(); });
-["pointerup", "pointercancel"].forEach(n => $("wave").addEventListener(n, () => anchor = null));
+["pointerup", "pointercancel"].forEach(n => $("wave").addEventListener(n, () => { anchor = null; draw(); }));
 
 // klik wave = seek player ke posisi itu (kalau bukan sedang men-drag seleksi)
 (() => { try {

@@ -994,7 +994,7 @@ $("script").insertAdjacentHTML("afterend", `<div id="upbox" hidden>
 <div class="file-list" id="file-list"></div>
 <p class="small">${F[2]}</p></div>`);
 
-const area = [$("tabs"), document.querySelector(".turn"), $("send"), $("semua")];
+const area = [$("tabs"), document.querySelector(".turn"), $("semua")].filter(Boolean);
 area.forEach(el => el.style.display = "none");
 // Default: pilih mode "record" otomatis supaya form langsung tampil
 const defaultMode = form.querySelector("[name=mode][value=record]");

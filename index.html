@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Uji Bakat Suara Sema (MS)</title>
+<title>Sema Voice Casting — Outbound Call Customer Service TTS</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#f5f6f8;color:#1c2330}
-main{max-width:720px;margin:auto;padding:24px 16px 64px}
+body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#f5f6f8;color:#1c2330;overflow-x:hidden}
+main{max-width:720px;margin:auto;padding:24px 16px 64px;overflow-x:hidden}
+[dir="rtl"] main,[dir="rtl"] .card,[dir="rtl"] form{text-align:right}
 main.wide{max-width:1100px}
 h1{font-size:1.5rem;line-height:1.25}h2{font-size:1.1rem;margin:0 0 8px}
 .card{background:#fff;border:1px solid #dde1e8;border-radius:12px;padding:18px;margin:16px 0}
@@ -102,12 +103,23 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 .file-count{font-size:.85rem;color:#5b6575;margin:4px 0 8px}
 </style>
 <script>
-// Fallback: apapun yang terjadi (termasuk error JS di script lain), loading harus hilang
-window.addEventListener("error", () => {
-  const l = document.getElementById("loading");
-  if (l) setTimeout(() => { l.hidden = true; }, 4000);
+// Fallback: apapun yang terjadi (termasuk error JS), loading harus hilang dan error ditampilkan
+window.addEventListener("error", e => {
+  const l = document.getElementById("loading"); if (l) l.hidden = true;
+  try {
+    if (location.search.indexOf("lang=") >= 0) {
+      document.getElementById("pilih").hidden = true;
+      document.querySelector("main:not(#pilih)").hidden = false;
+    }
+  } catch (err2) {}
+  try {
+    const b = document.createElement("div");
+    b.style.cssText = "background:#fde8e8;color:#7a1f1f;padding:10px 14px;font:13px/1.5 monospace";
+    b.textContent = "Error: " + (e.message || "unknown");
+    document.body.prepend(b);
+  } catch (err3) {}
 });
-setTimeout(() => { const l = document.getElementById("loading"); if (l && !document.querySelector("main:not(#pilih):not([hidden])")) l.hidden = true; }, 6000);
+setTimeout(() => { const l = document.getElementById("loading"); if (l) l.hidden = true; }, 4000);
 </script>
 </head>
 <body>

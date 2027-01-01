@@ -112,7 +112,7 @@ setTimeout(() => { const l = document.getElementById("loading"); if (l && !docum
 </head>
 <body>
 <div id="loading"><div class="sp"></div><p style="color:#5b6575;font-size:.95rem">Loading...</p></div>
-<main id="pilih" hidden>
+<main id="pilih">
 <section class="card">
 <h1>Voice Casting</h1>
 <p>Outbound Call Customer Service TTS. Deadline: 7 January 2027, 11:59 am Jakarta time (GMT+7).</p>
@@ -124,7 +124,7 @@ setTimeout(() => { const l = document.getElementById("loading"); if (l && !docum
 <div id="daftarBahasa" class="lang-grid"></div>
 </section>
 </main>
-<main>
+<main hidden>
 <h1 data-i="0">Uji Bakat Suara (MS): Khidmat Pelanggan Panggilan Keluar TTS</h1>
 <p><b data-i="1">Tarikh tutup: 7 Januari 2027, 11:59 pagi waktu Jakarta (12:59 tengah hari waktu Malaysia)</b><br><span id="countdown" class="small"></span></p>
 
@@ -1094,16 +1094,17 @@ $("dropzone").addEventListener("drop", async e => {
   const radios = [...form.querySelectorAll("[name=mode]")];
   const box = document.createElement("div"); box.className = "cara";
   box.append(...radios.map(r => r.closest("label")));
-  const tanya = [...form.querySelectorAll("p > b")].find(b => b.textContent === T[5]).parentElement;
-  const petunjuk = [judul, judul.nextElementSibling];
-  petunjuk[0].before(tanya, box);
+  const tanyaEl = [...form.querySelectorAll("p > b")].find(b => b.textContent === T[5]);
+  const tanya = tanyaEl ? tanyaEl.parentElement : null;
+  const petunjuk = [judul, judul.nextElementSibling].filter(Boolean);
+  if (tanya) petunjuk[0].before(tanya, box);
   box.after($("unduh"));   // tombol unduh skrip selalu terlihat
   petunjuk.forEach(el => el.hidden = true);
   radios.forEach(r => r.addEventListener("change", () => {
     petunjuk.forEach(el => el.hidden = r.value === "upload");
     box.scrollIntoView({ behavior: "smooth" });
   }));
-} catch(e) { console.warn("extra.js error:", e); } })();
+} catch(e) { console.warn("extra.js error:", e); area.forEach(el => el.style.display = ""); } })();
 
 </script>
 </body>

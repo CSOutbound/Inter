@@ -649,10 +649,10 @@ function toWav(samples) {
   samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
   return new Blob([view], { type: "audio/wav" });
 }
-// MP3 192 kbps mono 48 kHz (WAV bila pustaka gagal dimuat)
+// MP3 128 kbps mono 48 kHz (WAV bila pustaka gagal dimuat)
 function toMp3(samples) {
   if (!window.lamejs) return toWav(samples);
-  const enc = new lamejs.Mp3Encoder(1, RATE, 192), out = [];
+  const enc = new lamejs.Mp3Encoder(1, RATE, 128), out = [];
   const pcm = Int16Array.from(samples, v => Math.max(-1, Math.min(1, v)) * 32767);
   for (let i = 0; i < pcm.length; i += 1152) out.push(enc.encodeBuffer(pcm.subarray(i, i + 1152)));
   out.push(enc.flush());
@@ -971,9 +971,9 @@ EXTRA["es-MX"] = EXTRA["es-ES"];
 const T = EXTRA[LANG] || EXTRA.en;
 // [pilih fail, pilih folder, petunjuk]
 const FILES = {
-en:["Choose files","Or choose a folder","Please write your full name and the category you chose in the file name."],
-ms:["Pilih fail","Atau pilih folder","Sila tulis nama penuh dan kategori yang anda pilih dalam nama fail."],
-id:["Pilih file","Atau pilih folder","Mohon tulis nama lengkap dan kategori yang kamu pilih dalam nama file."]};
+en:["Choose files","Or choose a folder","Please write your full name and the category you chose in the file name. Please record all 4 scenarios."],
+ms:["Pilih fail","Atau pilih folder","Sila tulis nama penuh dan kategori yang anda pilih dalam nama fail. Sila rakam kesemua 4 senario."],
+id:["Pilih file","Atau pilih folder","Mohon tulis nama lengkap dan kategori yang kamu pilih dalam nama file. Mohon rekam semua 4 skenario."]};
 const F = FILES[LANG] || FILES.en;
 document.querySelector("[for=instagram]").textContent = T[0];
 $("instagram").required = true; $("instagram").maxLength = 120;

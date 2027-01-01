@@ -703,16 +703,6 @@ function render(note) {
     p.append(who, l.slice(2).trim());
     return p;
   }));
-  // catatan improve skrip
-  if (!$("script-note")) {
-    const note2 = document.createElement("p");
-    note2.id = "script-note"; note2.className = "small";
-    note2.style.cssText = "margin:8px 0 0;color:#5b6575;font-style:italic";
-    note2.textContent = LANG === "id"
-      ? "💡 Kamu boleh improve skrip agar lebih natural dalam bahasamu. Jika skrip terlalu panjang, silakan improve isinya dengan inti dan makna yang sama."
-      : "💡 You may improve the script to sound more natural in your language. If the script is too long, feel free to improve it while keeping the same meaning.";
-    $("script").after(note2);
-  }
   $("rec").textContent = on ? S.stop : clip ? S.more : S.start;
   $("rec").disabled = working;
   $("pause").hidden = !on;
@@ -1130,6 +1120,43 @@ $("dropzone").addEventListener("drop", async e => {
   const petunjuk = [judul, judul.nextElementSibling].filter(Boolean);
   if (tanya) petunjuk[0].before(tanya, box);
   box.after($("unduh"));   // tombol unduh skrip selalu terlihat
+  // note improve + 4 scenarios — tampil setelah tombol download scripts
+  if (!$("script-note")) {
+    const NOTE_IMPROVE = {
+      en: "💡 You may improve the script to sound more natural in your language. If the script is too long, feel free to improve it while keeping the same meaning.",
+      ms: "💡 Anda boleh improve skrip agar lebih natural dalam bahasa anda. Jika skrip terlalu panjang, sila improve kandungannya dengan mengekalkan maksud yang sama.",
+      id: "💡 Kamu boleh improve skrip agar lebih natural dalam bahasamu. Jika skrip terlalu panjang, silakan improve isinya dengan inti dan makna yang sama.",
+      fr: "💡 Vous pouvez améliorer le texte pour qu'il sonne plus naturel dans votre langue. S'il est trop long, vous pouvez le modifier tout en conservant le même sens.",
+      "es-ES": "💡 Puedes mejorar el guion para que suene más natural en tu idioma. Si es demasiado largo, puedes adaptarlo conservando el mismo significado.",
+      "es-MX": "💡 Puedes mejorar el guion para que suene más natural en tu idioma. Si es demasiado largo, puedes adaptarlo conservando el mismo significado.",
+      "pt-BR": "💡 Você pode melhorar o roteiro para soar mais natural em seu idioma. Se estiver muito longo, sinta-se à vontade para adaptá-lo mantendo o mesmo significado.",
+      "pt-PT": "💡 Pode melhorar o guião para soar mais natural no seu idioma. Se for demasiado longo, pode adaptá-lo mantendo o mesmo significado.",
+      fil: "💡 Maaari mong pagbutihin ang script para mas natural sa iyong wika. Kung masyadong mahaba, maaari mo itong i-improve habang pinapanatili ang parehong kahulugan.",
+      ar: "💡 يمكنك تحسين النص ليبدو أكثر طبيعية بلغتك. إذا كان النص طويلاً، فلا بأس بتعديله مع الحفاظ على نفس المعنى."
+    };
+    const NOTE_4 = {
+      en: "⚠️ All four scenarios must be performed by the same candidate to ensure consistency in voice characteristics across different situations and emotional contexts.",
+      ms: "⚠️ Kesemua empat senario mesti dirakam oleh calon yang sama untuk memastikan konsistensi ciri suara merentas pelbagai situasi dan konteks emosi.",
+      id: "⚠️ Keempat skenario wajib direkam oleh orang yang sama untuk memastikan konsistensi karakteristik suara di berbagai situasi dan konteks emosi.",
+      fr: "⚠️ Les quatre scénarios doivent être enregistrés par le même candidat afin d'assurer la cohérence des caractéristiques vocales dans différentes situations et contextes émotionnels.",
+      "es-ES": "⚠️ Los cuatro escenarios deben ser realizados por el mismo candidato para garantizar la coherencia de las características vocales en diferentes situaciones y contextos emocionales.",
+      "es-MX": "⚠️ Los cuatro escenarios deben ser realizados por el mismo candidato para garantizar la coherencia de las características vocales en diferentes situaciones y contextos emocionales.",
+      "pt-BR": "⚠️ Todos os quatro cenários devem ser gravados pelo mesmo candidato para garantir a consistência das características de voz em diferentes situações e contextos emocionais.",
+      "pt-PT": "⚠️ Todos os quatro cenários devem ser gravados pelo mesmo candidato para garantir a consistência das características de voz em diferentes situações e contextos emocionais.",
+      fil: "⚠️ Lahat ng apat na sitwasyon ay dapat isagawa ng iisang kandidato upang matiyak ang pagkakatulad ng katangian ng boses sa iba't ibang sitwasyon at emosyonal na konteksto.",
+      ar: "⚠️ يجب أن تُنفَّذ جميع السيناريوهات الأربعة من قِبَل نفس المرشح لضمان الاتساق في خصائص الصوت عبر مختلف المواقف والسياقات العاطفية."
+    };
+    const langKey = LANG || "en";
+    const n1 = document.createElement("p");
+    n1.id = "script-note"; n1.className = "small";
+    n1.style.cssText = "margin:12px 0 4px;color:#5b6575;font-style:italic";
+    n1.textContent = NOTE_IMPROVE[langKey] || NOTE_IMPROVE.en;
+    const n2 = document.createElement("p");
+    n2.className = "small";
+    n2.style.cssText = "margin:4px 0 0;color:#7a4f00;font-style:italic";
+    n2.textContent = NOTE_4[langKey] || NOTE_4.en;
+    $("unduh").after(n1, n2);
+  }
   petunjuk.forEach(el => el.hidden = true);
   radios.forEach(r => r.addEventListener("change", () => {
     petunjuk.forEach(el => el.hidden = r.value === "upload");

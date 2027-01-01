@@ -681,31 +681,42 @@ function setClip(s, samples) {
 function draw() {
   const c = $("wave"), g = c.getContext("2d"), s = clips[scene], w = c.width, h = c.height;
   g.clearRect(0, 0, w, h);
-  if (!s) return;
-  // latar waveform
+  // latar
   g.fillStyle = "#e8edf8";
   g.fillRect(0, 0, w, h);
+  if (!s) return;
   // seleksi (merah muda)
   if (to > from) { g.fillStyle = "#ffc5c5"; g.fillRect(from * w, 0, (to - from) * w, h); }
-  // waveform
+  // hitung peak per pixel, lalu normalize ke tinggi canvas
   const step = s.length / w;
+  const peaks = new Float32Array(w);
+  let maxPeak = 0;
   for (let x = 0; x < w; x++) {
     let peak = 0;
-    for (let k = Math.floor(x * step); k < (x + 1) * step && k < s.length; k += 8) peak = Math.max(peak, Math.abs(s[k]));
-    const barH = Math.max(2, peak * h);
-    g.fillStyle = "#2348b8";
+    for (let k = Math.floor(x * step); k < (x + 1) * step && k < s.length; k += 4)
+      peak = Math.max(peak, Math.abs(s[k]));
+    peaks[x] = peak;
+    if (peak > maxPeak) maxPeak = peak;
+  }
+  const scale = maxPeak > 0.001 ? (h * 0.9) / maxPeak : 1;
+  g.fillStyle = "#2348b8";
+  for (let x = 0; x < w; x++) {
+    const barH = Math.max(2, peaks[x] * scale);
     g.fillRect(x, (h - barH) / 2, 1, barH);
   }
-  // playhead
+  // playhead merah
   const p = $("player");
-  if (p && s && p.duration > 0) {
+  if (p && p.duration > 0) {
     const px = (p.currentTime / p.duration) * w;
     g.fillStyle = "#e03030";
-    g.fillRect(px - 1, 0, 2, h);
+    g.fillRect(Math.round(px) - 1, 0, 2, h);
   }
-  $("buang").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
-  $("play-sel").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
-  $("hapus").disabled = !!rec;
+  // tombol — disabled hanya saat aktif merekam
+  const isRec = !!rec;
+  $("buang").disabled = (to - from) * secs(scene) < 0.2 || isRec;
+  $("play-sel").disabled = (to - from) * secs(scene) < 0.2 || isRec;
+  $("hapus").disabled = isRec;
+  $("undo").disabled = isRec || !history[scene].length;
 }
 
 // playhead animasi
@@ -741,7 +752,6 @@ function render(note) {
   $("tabs").style.display = isUploadMode ? "none" : "";
   const paused = rec?.state === "paused";
   $("edit").hidden = !clip || (busy && !paused) || isUploadMode;
-  $("undo").disabled = (busy && !paused) || !history[scene].length;
   $("undo").style.display = isUploadMode ? "none" : "";
   const player = $("player");
   if (!clip) {

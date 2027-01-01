@@ -618,6 +618,8 @@ const form = $("form"), msg = $("msg");
 const scenes = [0, 1, 2, 3];
 
 let scene = 0, rec = null, working = false, session = null, done = new Set();
+let sending = false;  // upload berjalan di belakang; tidak menghalangi merekam kategori lain
+let recChunks = [], recScene = 0, recClipBefore = null;  // akses dari handler pause
 const clips = {}, history = [[], [], [], []];   // sampel audio bagi setiap kategori
 let from = 0, to = 0, anchor = null;            // bahagian gelombang yang dipilih
 const secs = s => clips[s] ? clips[s].length / RATE : 0;
@@ -684,15 +686,18 @@ function draw() {
     for (let k = Math.floor(x * step); k < (x + 1) * step && k < s.length; k += 8) peak = Math.max(peak, Math.abs(s[k]));
     g.fillRect(x, (h - Math.max(1, peak * h)) / 2, 1, Math.max(1, peak * h));
   }
-  $("buang").disabled = (to - from) * secs(scene) < 0.2;
-  $("play-sel").disabled = (to - from) * secs(scene) < 0.2;
+  $("buang").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
+  $("play-sel").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
+  $("hapus").disabled = !!rec;
 }
 
 function render(note) {
   const clip = clips[scene], on = !!rec, busy = on || working;
   $("tabs").querySelectorAll("button").forEach((b, s) => {
     b.textContent = `${done.has(s) ? "✓ " : ""}${s + 1}. ${NAMES[s]}${clips[s] ? " (" + clock(secs(s)) + ")" : ""}`;
-    b.className = s === scene ? "on" : ""; b.disabled = busy;
+    // tab kategori tetap bisa diklik; hanya tab yang sedang direkam yang terkunci
+    b.className = s === scene ? "on" : "";
+    b.disabled = busy && s === scene;
   });
   $("script").replaceChildren(...SCRIPT[scene].split("\n").filter(l => /^[KP]:/.test(l)).map(l => {
     const p = document.createElement("p");
@@ -718,7 +723,7 @@ function render(note) {
   draw();
   const ready = scenes.filter(s => done.has(s) || complete(s)).length, closed = Date.now() > DEADLINE;
   $("semua").textContent = S.all(ready);
-  $("semua").disabled = busy || !ready || closed;
+  $("semua").disabled = working || !ready || closed;
   $("state").textContent = note ?? (on ? "" : !clip ? S.none
     : clip.asli ? `✓ ${clip.asli.name}`
     : secs(scene) < MIN ? S.short(MIN)
@@ -732,7 +737,8 @@ $("rec").addEventListener("click", async () => {
   working = true; render(S.mic);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const chunks = [], s = scene, before = secs(s);
+    recChunks = []; recScene = scene; recClipBefore = clips[scene] || null;
+    const s = recScene, before = secs(s);
     let total = 0;
     rec = new MediaRecorder(stream);
     const timer = setInterval(() => {
@@ -741,7 +747,7 @@ $("rec").addEventListener("click", async () => {
       $("state").textContent = S.rec + " " + clock(before + total);
       if (before + total >= MAX) rec.stop();
     }, 250);
-    rec.ondataavailable = e => chunks.push(e.data);
+    rec.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
     rec.onstop = async () => {
       clearInterval(timer);
       stream.getTracks().forEach(x => x.stop());
@@ -749,8 +755,8 @@ $("rec").addEventListener("click", async () => {
       rec = null; working = true; render(S.proc);
       let note;
       try {
-        const extra = await decode(new Blob(chunks, { type }));
-        setClip(s, clips[s] ? join(clips[s], extra) : extra);
+      const extra = await decode(new Blob(recChunks, { type }));
+        setClip(s, recClipBefore ? join(recClipBefore, extra) : extra);
       } catch (e) { note = S.fail; }
       working = false; render(note);
       // auto-upload saat rekaman selesai (tombol Berhenti & Upload)
@@ -771,10 +777,36 @@ $("rec").addEventListener("click", async () => {
     render(S.nomic);
   }
 });
-$("pause").addEventListener("click", () => {
+$("pause").addEventListener("click", async () => {
   if (!rec) return;
-  rec.state === "paused" ? rec.resume() : rec.pause();
-  render(rec.state === "paused" ? S.paused : S.rec);
+  if (rec.state === "paused") {
+    rec.resume();
+    render(S.rec);
+  } else {
+    // minta data terkumpul dulu, decode, tampilkan waveform
+    rec.pause();
+    render(S.paused);
+    // requestData supaya chunk terbaru masuk ke ondataavailable
+    try { rec.requestData(); } catch(e) {}
+    // tunggu sebentar lalu decode semua chunk yang sudah ada
+    setTimeout(async () => {
+      if (!rec || rec.state !== "paused") return;
+      try {
+        const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
+        if (blob.size < 2000) return;
+        const preview = await decode(blob);
+        const combined = clips[recScene] ? join(clips[recScene], preview) : preview;
+        // simpan sementara: waveform langsung tampil saat jeda
+        clips[recScene] = combined;
+        from = to = 0;
+        const player = $("player");
+        if (player.clip !== combined) { player.clip = combined; player.src = URL.createObjectURL(toWav(combined)); }
+        $("edit").hidden = false;
+        render();
+      } catch(e) {}
+    }, 400);
+  }
+});
 });
 $("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click", () => { scene = s; from = to = 0; msg.textContent = ""; render(); }));
 
@@ -834,16 +866,14 @@ function checkPerson() {
 // hantar senario dalam senarai, satu fail bagi setiap senario. Pulangkan true jika semua berjaya.
 async function sendScenes(list) {
   if (!session && !form.reportValidity()) { msg.textContent = S.fill; return false; }
-  working = true; render();
+  sending = true; render();
   const bar = $("bar"); bar.hidden = false; bar.value = 0;
   let ok = false, end = 0;
-  // bar bergerak perlahan semasa menunggu setiap fail
   const timer = setInterval(() => bar.value += Math.max(0, end - bar.value) * 0.06, 300);
   try {
     for (const [n, s] of list.entries()) {
       end = (n + 0.95) / list.length * 100;
       msg.textContent = S.up(s + 1, n + 1, list.length);
-      // file upload yang tidak diedit dikirim apa adanya; rekaman jadi MP3
       const asli = clips[s].asli;
       const blob = asli || toMp3(clips[s]);
       const ext = asli ? asli.name.split(".").pop().toLowerCase() : blob.type === "audio/mpeg" ? "mp3" : "wav";
@@ -865,7 +895,7 @@ async function sendScenes(list) {
       session = null; done.clear();
       try { localStorage.removeItem(KEY); } catch (e) {}
     }
-  } finally { clearInterval(timer); bar.hidden = true; working = false; render(); }
+  } finally { clearInterval(timer); bar.hidden = true; sending = false; render(); }
   return ok;
 }
 

@@ -75,7 +75,7 @@ button.big{width:100%;padding:15px}
 button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decoration:underline}
 .thanks{background:#e8f6ec;border:1px solid #9fd0ad;border-radius:10px;padding:14px;margin-bottom:12px}
 .script{max-height:320px;overflow:auto;border:1px solid #dde1e8;border-radius:8px;padding:4px 12px}
-#wave{width:100%;height:80px;border:1px solid #c5ccd8;border-radius:8px;touch-action:none}
+#wave{width:100%;height:80px;border:1px solid #c5ccd8;border-radius:8px;touch-action:none;cursor:pointer}
 .script{max-height:55vh;overflow:auto;border:1px solid #dde1e8;border-radius:12px;padding:0 10px}
 .script p{margin:10px 0;padding:10px 14px;border-radius:10px;font-size:1rem;line-height:1.65}
 .script .say{background:#eef2fd;border-left:4px solid #2348b8;color:#1c2330}
@@ -83,6 +83,8 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 .script b{display:block;font-size:.75rem;letter-spacing:.03em;color:#2348b8}
 .script .cue b{color:#6b7280}
 #buang,#hapus,#undo{margin:8px 6px 0 0;padding:9px 12px;background:#eef2fd;color:#2348b8}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.toolbar button{margin:0}
 
 .submit-all{background:#1a3a9c;font-size:1.1rem;padding:16px 20px;letter-spacing:.01em;box-shadow:0 4px 16px rgba(35,72,184,.25);margin-top:10px}
 .submit-all:not(:disabled):hover{background:#162f80}
@@ -193,13 +195,15 @@ setTimeout(() => { const l = document.getElementById("loading"); if (l) l.hidden
 <div id="state" class="msg" role="status"></div>
 <div id="edit" hidden>
 <audio id="player" controls></audio>
-<p class="small" data-i="33">Nak potong? Seret jari pada gelombang untuk pilih bahagian, kemudian tekan Potong.</p>
+<p class="small" data-i="33">Klik gelombang untuk pindah posisi putar. Seret pada gelombang untuk pilih bahagian: putar dulu pilihan itu, baru potong.</p>
 <canvas id="wave" width="600" height="80" aria-label="Gelombang rakaman"></canvas>
-<button type="button" id="buang" disabled data-i="34">✂ Potong pilihan</button>
+<div class="toolbar">
 <button type="button" id="play-sel" disabled>▶ Play pilihan</button>
+<button type="button" id="buang" disabled data-i="34">✂ Potong pilihan</button>
+<button type="button" id="undo" data-i="36">↶ Undur</button>
 <button type="button" id="hapus" data-i="35">🗑 Padam semua</button>
 </div>
-<button type="button" id="undo" data-i="36">↶ Undur</button>
+</div>
 </div>
 <progress id="bar" max="100" hidden></progress>
 <div id="msg" class="msg" role="status"></div>
@@ -678,18 +682,40 @@ function draw() {
   const c = $("wave"), g = c.getContext("2d"), s = clips[scene], w = c.width, h = c.height;
   g.clearRect(0, 0, w, h);
   if (!s) return;
-  g.fillStyle = "#ffd5d5"; g.fillRect(from * w, 0, (to - from) * w, h);
-  g.fillStyle = "#2348b8";
+  // latar waveform
+  g.fillStyle = "#e8edf8";
+  g.fillRect(0, 0, w, h);
+  // seleksi (merah muda)
+  if (to > from) { g.fillStyle = "#ffc5c5"; g.fillRect(from * w, 0, (to - from) * w, h); }
+  // waveform
   const step = s.length / w;
   for (let x = 0; x < w; x++) {
     let peak = 0;
     for (let k = Math.floor(x * step); k < (x + 1) * step && k < s.length; k += 8) peak = Math.max(peak, Math.abs(s[k]));
-    g.fillRect(x, (h - Math.max(1, peak * h)) / 2, 1, Math.max(1, peak * h));
+    const barH = Math.max(2, peak * h);
+    g.fillStyle = "#2348b8";
+    g.fillRect(x, (h - barH) / 2, 1, barH);
+  }
+  // playhead
+  const p = $("player");
+  if (p && s && p.duration > 0) {
+    const px = (p.currentTime / p.duration) * w;
+    g.fillStyle = "#e03030";
+    g.fillRect(px - 1, 0, 2, h);
   }
   $("buang").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
   $("play-sel").disabled = (to - from) * secs(scene) < 0.2 || !!rec;
   $("hapus").disabled = !!rec;
 }
+
+// playhead animasi
+let _phRaf = null;
+function startPlayhead() {
+  cancelAnimationFrame(_phRaf);
+  function loop() { draw(); _phRaf = requestAnimationFrame(loop); }
+  _phRaf = requestAnimationFrame(loop);
+}
+function stopPlayhead() { cancelAnimationFrame(_phRaf); _phRaf = null; draw(); }
 
 function render(note) {
   const clip = clips[scene], on = !!rec, busy = on || working;
@@ -718,8 +744,15 @@ function render(note) {
   $("undo").disabled = (busy && !paused) || !history[scene].length;
   $("undo").style.display = isUploadMode ? "none" : "";
   const player = $("player");
-  if (clip && player.clip !== clip) { player.clip = clip; player.src = URL.createObjectURL(toWav(clip)); }
-  if (!clip || on) player.pause();
+  if (!clip) {
+    stopPlayhead();
+    player.pause(); player.src = ""; player.clip = null;
+  } else if (player.clip !== clip) {
+    stopPlayhead();
+    player.clip = clip;
+    player.src = URL.createObjectURL(toWav(clip));
+  }
+  if (on) player.pause();
   draw();
   const ready = scenes.filter(s => done.has(s) || complete(s)).length, closed = Date.now() > DEADLINE;
   $("semua").textContent = S.all(ready);
@@ -813,9 +846,28 @@ const at = e => { const r = $("wave").getBoundingClientRect(); return Math.max(0
 $("wave").addEventListener("pointerdown", e => { anchor = from = to = at(e); $("wave").setPointerCapture(e.pointerId); draw(); });
 $("wave").addEventListener("pointermove", e => { if (anchor === null) return; from = Math.min(anchor, at(e)); to = Math.max(anchor, at(e)); draw(); });
 ["pointerup", "pointercancel"].forEach(n => $("wave").addEventListener(n, () => anchor = null));
+
+// klik wave = seek player ke posisi itu (kalau bukan sedang men-drag seleksi)
+(() => { try {
+  const wave = $("wave"), p = $("player");
+  let clickT = 0;
+  wave.addEventListener("click", e => {
+    const clip = clips[scene];
+    if (!clip || !p.duration) return;
+    if (to - from > 0.01) return;            // sedang ada seleksi: jangan seek
+    const r = wave.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    p.currentTime = x * p.duration;
+    draw();
+  });
+  p.addEventListener("play", () => startPlayhead());
+  p.addEventListener("pause", () => stopPlayhead());
+  p.addEventListener("ended", () => stopPlayhead());
+  p.addEventListener("seeked", () => draw());
+} catch(e) { console.warn("wave player sync:", e); } })();
 $("buang").addEventListener("click", () => {
-  const s = clips[scene], out = join(s.subarray(0, Math.floor(from * s.length)), s.subarray(Math.ceil(to * s.length)));
-  setClip(scene, out.length ? out : null); render();
+  const s = clips[scene], out = s ? join(s.subarray(0, Math.floor(from * s.length)), s.subarray(Math.ceil(to * s.length))) : null;
+  setClip(scene, out && out.length ? out : null); render();
 });
 // ▶ Putar hanya bahagian yang dipilih pada gelombang
 $("play-sel").addEventListener("click", () => {
@@ -824,12 +876,21 @@ $("play-sel").addEventListener("click", () => {
   const a = Math.floor(from * s.length), b = Math.ceil(to * s.length);
   if (b - a < 1) return;
   const part = s.slice(a, b);
-  const oldClip = p.clip;
-  p.clip = null; p.src = URL.createObjectURL(toWav(part));
-  p.play();
-  const back = () => { p.removeEventListener("ended", back); p.removeEventListener("pause", back);
-    if (p.clip === null) { p.clip = oldClip; p.src = oldClip ? URL.createObjectURL(toWav(oldClip)) : ""; } };
-  p.addEventListener("ended", back); p.addEventListener("pause", back);
+  const clipScene = scene;
+  p.pause();
+  p.clip = null;
+  p.src = URL.createObjectURL(toWav(part));
+  p.play().catch(() => {});
+  const back = () => {
+    p.removeEventListener("ended", back); p.removeEventListener("abort", back);
+    if (p.clip === null) {
+      const cur = clips[clipScene];
+      p.clip = cur || null;
+      p.src = cur ? URL.createObjectURL(toWav(cur)) : "";
+      draw();
+    }
+  };
+  p.addEventListener("ended", back);
 });
 $("undo").addEventListener("click", () => {
   const prev = history[scene].pop();

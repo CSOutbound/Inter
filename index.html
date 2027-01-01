@@ -756,8 +756,8 @@ function render(note) {
   const isUploadMode = form.querySelector("[name=mode]:checked")?.value === "upload";
   $("tabs").style.display = isUploadMode ? "none" : "";
   const paused = rec?.state === "paused";
-  // #edit tampil kalau ada clip, tidak sedang merekam (atau dijeda), dan bukan mode upload
-  $("edit").hidden = !clip || (!!rec && !paused) || isUploadMode;
+  // #edit tampil: kalau ada clip DAN tidak aktif merekam, ATAU saat dijeda (dengan atau tanpa clip)
+  $("edit").hidden = (paused ? false : !clip || !!rec) || isUploadMode;
   $("undo").style.display = isUploadMode ? "none" : "";
   const player = $("player");
   if (!clip) {

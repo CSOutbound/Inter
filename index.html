@@ -85,6 +85,8 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 #buang,#hapus,#undo{margin:8px 6px 0 0;padding:9px 12px;background:#eef2fd;color:#2348b8}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .toolbar button{margin:0}
+.recbar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.recbar button{margin:0;flex:1 1 160px;max-width:280px;padding:11px 16px}
 
 .submit-all{background:#1a3a9c;font-size:1.1rem;padding:16px 20px;letter-spacing:.01em;box-shadow:0 4px 16px rgba(35,72,184,.25);margin-top:10px}
 .submit-all:not(:disabled):hover{background:#162f80}
@@ -106,14 +108,6 @@ button.link{background:none;color:#5b6575;padding:0;font-weight:400;text-decorat
 .file-item .fi-remove{background:none;border:none;color:#9aa3b0;cursor:pointer;font-size:1.1rem;padding:0;margin:0;line-height:1}
 .file-item .fi-remove:hover{color:#e53e3e}
 .file-count{font-size:.85rem;color:#5b6575;margin:4px 0 8px}
-/* butang saiz biasa */
-button.big{width:auto;padding:10px 18px;margin:10px 6px 0 0;font-size:.95rem}
-#daftarBahasa button.big{width:100%;margin:8px 0 0}
-.submit-all{font-size:.95rem;padding:10px 18px;box-shadow:none}
-#hapusRakam{background:#fdecec;color:#b42318}
-#hapus{display:none}
-.hp{left:auto;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);opacity:0}
-#detail{direction:ltr;text-align:left}
 </style>
 <script>
 // Fallback: apapun yang terjadi (termasuk error JS), loading harus hilang dan error ditampilkan
@@ -198,9 +192,11 @@ setTimeout(() => { const l = document.getElementById("loading"); if (l) l.hidden
 <div id="tabs" class="tabs"><button type="button"></button><button type="button"></button><button type="button"></button><button type="button"></button></div>
 <div class="turn">
 <div id="script" class="script"></div>
-<button type="button" id="rec" class="big"></button>
-<button type="button" id="pause" class="big" hidden></button>
-<button type="button" id="hapusRakam" class="big" hidden></button>
+<div class="recbar">
+<button type="button" id="rec"></button>
+<button type="button" id="pause" hidden></button>
+<button type="button" id="batal" hidden></button>
+</div>
 <div id="state" class="msg" role="status"></div>
 <div id="edit" hidden>
 <audio id="player" controls></audio>
@@ -665,21 +661,34 @@ function toWav(samples) {
   return new Blob([view], { type: "audio/wav" });
 }
 // MP3 128 kbps mono 48 kHz (WAV bila pustaka gagal dimuat)
-async function toMp3(samples) {
+function toMp3(samples) {
   if (!window.lamejs) return toWav(samples);
   const enc = new lamejs.Mp3Encoder(1, RATE, 128), out = [];
   const pcm = Int16Array.from(samples, v => Math.max(-1, Math.min(1, v)) * 32767);
-  for (let i = 0; i < pcm.length; i += 1152) {
-    out.push(enc.encodeBuffer(pcm.subarray(i, i + 1152)));
-    if (i % (1152 * 100) === 0) await new Promise(ok => setTimeout(ok));
-  }
+  for (let i = 0; i < pcm.length; i += 1152) out.push(enc.encodeBuffer(pcm.subarray(i, i + 1152)));
   out.push(enc.flush());
   return new Blob(out, { type: "audio/mpeg" });
 }
+function bestMimeType() {
+  const types = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus","audio/ogg",""];
+  return types.find(t => !t || (window.MediaRecorder && MediaRecorder.isTypeSupported(t))) || "";
+}
 async function decode(blob) {
-  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
-  try { return (await ctx.decodeAudioData(await blob.arrayBuffer())).getChannelData(0).slice(); }
-  finally { ctx.close(); }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  try {
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const data = buf.getChannelData(0);
+    if (buf.sampleRate === RATE) return data.slice();
+    const len = Math.max(1, Math.round(data.length * RATE / buf.sampleRate));
+    const out = new Float32Array(len);
+    const step = buf.sampleRate / RATE;
+    for (let i = 0; i < len; i++) {
+      const p = i * step, j = Math.min(data.length - 1, Math.floor(p)), f = p - j;
+      out[i] = data[j] * (1 - f) + (data[j + 1] ?? data[j]) * f;
+    }
+    return out;
+  } finally { ctx.close(); }
 }
 const join = (a, b) => { const out = new Float32Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
 
@@ -751,7 +760,7 @@ function render(note) {
     b.textContent = `${done.has(s) ? "✓ " : ""}${s + 1}. ${NAMES[s]}${clips[s] ? " (" + clock(secs(s)) + ")" : ""}`;
     // tab kategori tetap bisa diklik; hanya tab yang sedang direkam yang terkunci
     b.className = s === scene ? "on" : "";
-    b.disabled = (!!rec && rec.state !== "paused") || working;   // dikunci semasa merakam
+    b.disabled = busy && s === scene;
   });
   $("script").replaceChildren(...SCRIPT[scene].split("\n").filter(l => /^[KP]:/.test(l)).map(l => {
     const p = document.createElement("p");
@@ -762,14 +771,11 @@ function render(note) {
     return p;
   }));
   $("rec").textContent = on ? S.stop : clip ? S.more : S.start;
-  $("rec").disabled = working || processing.has(scene);
-  const isUploadMode = form.querySelector("[name=mode]:checked")?.value === "upload";
+  $("rec").disabled = working;
   $("pause").hidden = !on;
-  $("hapusRakam").hidden = !(on || clip) || isUploadMode;
-  $("hapusRakam").disabled = working;
-  $("hapusRakam").textContent = "🗑 " + ({ms:"Padam",id:"Hapus",fr:"Supprimer","es-ES":"Borrar","es-MX":"Borrar","pt-BR":"Apagar","pt-PT":"Apagar",fil:"Burahin",ar:"حذف"}[LANG] || "Delete");
   $("pause").textContent = rec?.state === "paused" ? S.resume : S.pause;
-    $("tabs").style.display = isUploadMode ? "none" : "";
+  const isUploadMode = form.querySelector("[name=mode]:checked")?.value === "upload";
+  $("tabs").style.display = isUploadMode ? "none" : "";
   const paused = rec?.state === "paused";
   // #edit tampil: kalau ada clip DAN tidak aktif merekam, ATAU saat dijeda (dengan atau tanpa clip)
   $("edit").hidden = (paused ? false : !clip || !!rec) || isUploadMode;
@@ -805,7 +811,8 @@ $("rec").addEventListener("click", async () => {
     previewedUpTo = 0; pausedOnce = false;
     const s = recScene, before = secs(s);
     let total = 0;
-    rec = new MediaRecorder(stream);
+    const mimeType = bestMimeType();
+    rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     const timer = setInterval(() => {
       if (rec?.state !== "recording") return;
       total += 0.25;
@@ -816,23 +823,28 @@ $("rec").addEventListener("click", async () => {
     rec.onstop = async () => {
       clearInterval(timer);
       stream.getTracks().forEach(x => x.stop());
-      if (discard) { discard = false; rec = null; working = false; wipe(s); return; }
-      const chunks = recChunks.slice(), type = rec.mimeType, seen = pausedOnce ? previewedUpTo : 0;
-      const base = pausedOnce ? clips[s] : recClipBefore, silent = noSend;
-      noSend = false; pausedOnce = false; previewedUpTo = 0; rec = null;
-      processing.add(s); render();
+      const type = rec.mimeType;
+      // simpan clip yang sudah ada saat pause (kalau ada), sebagai base
+      const clipBase = clips[s] && clips[s] !== recClipBefore ? null : recClipBefore;
+      rec = null; working = true; render(S.proc);
       let note;
       try {
-        const extra = (await decode(new Blob(chunks, { type }))).subarray(seen);
-        setClip(s, base ? join(base, extra) : extra.slice());
+        // decode hanya chunk yang belum masuk ke preview jeda
+        const finalChunks = pausedOnce ? recChunks.slice(previewedUpTo) : recChunks;
+        const extra = await decode(new Blob(finalChunks.length ? finalChunks : recChunks, { type }));
+        // base: kalau ada preview jeda (clips[s] sudah diupdate), pakai itu; kalau tidak, recClipBefore
+        const base = pausedOnce ? clips[s] : recClipBefore;
+        setClip(s, base ? join(base, extra) : extra);
       } catch (e) { note = S.fail; }
-      processing.delete(s); render(rec ? undefined : note);
-      // Berhenti = terus dihantar di belakang; pindah kategori semasa jeda = simpan sahaja
-      if (!note && !silent && complete(s)) {
+      working = false; render(note);
+      // auto-upload saat rekaman selesai (tombol Berhenti & Upload)
+      if (!note && complete(s)) {
         checkPerson();
         sendScenes([s]).then(ok => {
-          const next = scenes.find(i => !done.has(i));
-          if (ok && !rec && scene === s && next !== undefined) { scene = next; from = to = 0; render(); }
+          if (ok) {
+            const next = scenes.find(i => !done.has(i));
+            if (next !== undefined) { scene = next; from = to = 0; render(); }
+          }
         });
       }
     };
@@ -857,40 +869,30 @@ $("pause").addEventListener("click", async () => {
     // tunggu sebentar lalu decode HANYA chunk baru (sejak preview terakhir)
     setTimeout(async () => {
       if (!rec || rec.state !== "paused") return;
-      const current = rec;
       try {
-        const all = await decode(new Blob(recChunks, { type: rec.mimeType || "audio/webm" }));
-        if (discard || rec !== current || rec.state !== "paused") return;
-        const extra = all.subarray(previewedUpTo), base = clips[recScene];
-        clips[recScene] = base ? join(base, extra) : extra.slice();
-        previewedUpTo = all.length; pausedOnce = true; from = to = 0;
-        render(S.paused);
-      } catch (e) {}
-    }, 100);
+        // ambil hanya chunk baru sejak previewedUpTo
+        const newChunks = recChunks.slice(previewedUpTo);
+        const blob = new Blob(newChunks, { type: rec.mimeType || "audio/webm" });
+        if (blob.size < 2000) return;
+        const newAudio = await decode(blob);
+        // base: recClipBefore + semua yang sudah jadi preview sebelumnya
+        const base = clips[recScene]; // sudah berisi hasil edit jeda sebelumnya
+        const combined = base ? join(base, newAudio) : newAudio;
+        // simpan jumlah chunk yang sudah jadi preview
+        previewedUpTo = recChunks.length;
+        pausedOnce = true;
+        // update clips untuk tampilan waveform dan edit saat jeda
+        clips[recScene] = combined;
+        from = to = 0;
+        const player = $("player");
+        if (player.clip !== combined) { player.clip = combined; player.src = URL.createObjectURL(toWav(combined)); }
+        $("edit").hidden = false;
+        render();
+      } catch(e) {}
+    }, 400);
   }
 });
-let noSend = false;
-const processing = new Set();
-let discard = false;
-// padam terus: tiada undur, tiada sambung; rakam semula dari awal
-function wipe(s) {
-  delete clips[s]; history[s] = []; done.delete(s);
-  recChunks = []; recClipBefore = null; previewedUpTo = 0; pausedOnce = false;
-  from = to = 0; msg.textContent = ""; save(); keep(s); render();
-}
-$("hapusRakam").addEventListener("click", () => {
-  if (working || !confirm(S.del)) return;
-  if (rec) { discard = true; working = true; rec.stop(); }
-  else wipe(scene);
-});
-$("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click", () => {
-  if (s === scene) return;
-  if (rec) {
-    if (rec.state !== "paused") return;
-    noSend = true; rec.stop();
-  }
-  scene = s; from = to = 0; msg.textContent = ""; render();
-}));
+$("tabs").querySelectorAll("button").forEach((b, s) => b.addEventListener("click", () => { scene = s; from = to = 0; msg.textContent = ""; render(); }));
 
 const at = e => { const r = $("wave").getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
 $("wave").addEventListener("pointerdown", e => { anchor = from = to = at(e); $("wave").setPointerCapture(e.pointerId); draw(); });
@@ -986,9 +988,7 @@ function checkPerson() {
 
 
 // hantar senario dalam senarai, satu fail bagi setiap senario. Pulangkan true jika semua berjaya.
-let queue = Promise.resolve();
-const sendScenes = list => queue = queue.catch(() => false).then(() => sendNow(list));
-async function sendNow(list) {
+async function sendScenes(list) {
   if (!session && !form.reportValidity()) { msg.textContent = S.fill; return false; }
   sending = true; render();
   const bar = $("bar"); bar.hidden = false; bar.value = 0;
@@ -996,11 +996,10 @@ async function sendNow(list) {
   const timer = setInterval(() => bar.value += Math.max(0, end - bar.value) * 0.06, 300);
   try {
     for (const [n, s] of list.entries()) {
-      if (!clips[s]) continue;
       end = (n + 0.95) / list.length * 100;
       msg.textContent = S.up(s + 1, n + 1, list.length);
       const asli = clips[s].asli;
-      const blob = asli || await toMp3(clips[s]);
+      const blob = asli || toMp3(clips[s]);
       const ext = asli ? asli.name.split(".").pop().toLowerCase() : blob.type === "audio/mpeg" ? "mp3" : "wav";
       const data = await toBase64(blob);
       if (!session) {

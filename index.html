@@ -646,7 +646,14 @@ const db = new Promise(ok => {
 });
 const keep = async s => {
   const d = await db;
-  if (d) try { const t = d.transaction("clips", "readwrite").objectStore("clips"); clips[s] ? t.put({ a: clips[s], f: clips[s].asli }, s) : t.delete(s); } catch (e) {}
+  if (d) try {
+    const t = d.transaction("clips", "readwrite").objectStore("clips");
+    if (clips[s]) {
+      const arr = clips[s];
+      const buf = arr.buffer.slice(arr.byteOffset, arr.byteOffset + arr.byteLength);
+      t.put({ a: buf, f: arr.asli }, s);
+    } else { t.delete(s); }
+  } catch (e) {}
 };
 
 function toWav(samples) {
@@ -787,7 +794,9 @@ function render(note) {
   } else if (player.clip !== clip) {
     stopPlayhead();
     player.clip = clip;
-    player.src = URL.createObjectURL(toWav(clip));
+    if (player._blobUrl) URL.revokeObjectURL(player._blobUrl);
+    player._blobUrl = URL.createObjectURL(toWav(clip));
+    player.src = player._blobUrl; player.load();
   }
   if (on) player.pause();
   draw();
@@ -885,7 +894,12 @@ $("pause").addEventListener("click", async () => {
         clips[recScene] = combined;
         from = to = 0;
         const player = $("player");
-        if (player.clip !== combined) { player.clip = combined; player.src = URL.createObjectURL(toWav(combined)); }
+        if (player.clip !== combined) {
+          player.clip = combined;
+          if (player._blobUrl) URL.revokeObjectURL(player._blobUrl);
+          player._blobUrl = URL.createObjectURL(toWav(combined));
+          player.src = player._blobUrl; player.load();
+        }
         $("edit").hidden = false;
         render();
       } catch(e) {}
@@ -931,14 +945,18 @@ $("play-sel").addEventListener("click", () => {
   const clipScene = scene;
   p.pause();
   p.clip = null;
-  p.src = URL.createObjectURL(toWav(part));
-  p.play().catch(() => {});
+  if (p._blobUrl) URL.revokeObjectURL(p._blobUrl);
+  p._blobUrl = URL.createObjectURL(toWav(part));
+  p.src = p._blobUrl; p.load();
+  p.oncanplay = () => { p.play().catch(() => {}); p.oncanplay = null; };
   const back = () => {
     p.removeEventListener("ended", back); p.removeEventListener("abort", back);
     if (p.clip === null) {
       const cur = clips[clipScene];
       p.clip = cur || null;
-      p.src = cur ? URL.createObjectURL(toWav(cur)) : "";
+      if (p._blobUrl) URL.revokeObjectURL(p._blobUrl);
+      p._blobUrl = cur ? URL.createObjectURL(toWav(cur)) : null;
+      p.src = p._blobUrl || ""; if (p._blobUrl) p.load();
       draw();
     }
   };
@@ -1061,7 +1079,12 @@ db.then(d => {
     const c = req.result;
     if (!c) return render();
     if (sent.includes(c.key)) c.delete();
-    else { const v = c.value; clips[c.key] = v.a || v; if (v.f) clips[c.key].asli = v.f; }
+    else {
+      const v = c.value;
+      const raw = v.a instanceof Float32Array ? v.a : new Float32Array(v.a instanceof ArrayBuffer ? v.a : (v.a?.buffer ?? v));
+      clips[c.key] = raw;
+      if (v.f) clips[c.key].asli = v.f;
+    }
     c.continue();
   };
 });
